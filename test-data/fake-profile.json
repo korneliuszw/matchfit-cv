@@ -1,0 +1,203 @@
+{
+  "id": "profile-001",
+  "personal": {
+    "firstName": "Alex",
+    "lastName": "Chen",
+    "email": "alex.chen@email.com",
+    "phone": "+1 (555) 123-4567",
+    "github": "https://github.com/alexchen-dev",
+    "linkedin": "https://linkedin.com/in/alexchen",
+    "location": "San Francisco, CA",
+    "website": "https://alexchen.dev",
+    "summary": "Senior Full-Stack Engineer with 7+ years building scalable web applications. Passionate about clean architecture, developer experience, and open-source. Led teams of 3-5 engineers across fintech and SaaS domains."
+  },
+  "experience": [
+    {
+      "id": "exp-001",
+      "title": "Senior Software Engineer",
+      "company": "Stripe",
+      "location": "San Francisco, CA",
+      "dateRange": "2021 - Present",
+      "bullets": [
+        "Led migration of legacy checkout flow to React, improving conversion by 18%",
+        "Built internal design system used by 40+ engineering teams across the company",
+        "Mentored 3 junior engineers; conducted 50+ technical interviews"
+      ],
+      "techStack": ["React", "TypeScript", "Node.js", "PostgreSQL", "Redis", "AWS"]
+    },
+    {
+      "id": "exp-002",
+      "title": "Full-Stack Engineer",
+      "company": "Notion",
+      "location": "New York, NY (Remote)",
+      "dateRange": "2018 - 2021",
+      "bullets": [
+        "Implemented real-time collaborative editing using Operational Transforms",
+        "Reduced bundle size by 35% through code splitting and tree-shaking optimizations",
+        "Designed and deployed event-driven microservices handling 10M+ events/day"
+      ],
+      "techStack": ["React", "TypeScript", "Python", "Elixir", "Kafka", "Kubernetes"]
+    },
+    {
+      "id": "exp-003",
+      "title": "Software Engineer Intern",
+      "company": "Google",
+      "location": "Mountain View, CA",
+      "dateRange": "Summer 2017",
+      "bullets": [
+        "Developed Chrome extension for internal developer tooling used by 2,000+ employees",
+        "Improved test coverage from 45% to 82% for critical authentication modules"
+      ],
+      "techStack": ["JavaScript", "Go", "Bazel", "GTest"]
+    }
+  ],
+  "projects": [
+    {
+      "id": "proj-001",
+      "title": "RustyDB",
+      "link": "https://github.com/alexchen-dev/rustydb",
+      "description": "Lightweight in-memory key-value store with persistent snapshots",
+      "bullets": [
+        "Implemented LSM-tree storage engine with write-ahead logging",
+        "Added support for replication via Raft consensus algorithm",
+        "Achieved 120K+ ops/sec on single-node benchmarks"
+      ],
+      "techStack": ["Rust", "Tokio", "Protobuf", "Docker"],
+      "isPersonal": true
+    },
+    {
+      "id": "proj-002",
+      "title": "DevDash",
+      "link": "https://devdash.io",
+      "description": "Open-source developer dashboard aggregating GitHub, Jira, and CI metrics",
+      "bullets": [
+        "Built plugin architecture supporting 15+ third-party integrations",
+        "Self-hosted version deployed by 300+ teams worldwide",
+        "Won GitHub Open Source Grant ($10,000) in 2022"
+      ],
+      "techStack": ["Next.js", "TypeScript", "tRPC", "Prisma", "Tailwind CSS"],
+      "isPersonal": true
+    },
+    {
+      "id": "proj-003",
+      "title": "Stripe Checkout Redesign",
+      "link": "",
+      "description": "Cross-functional project modernizing Stripe's checkout experience",
+      "bullets": [
+        "Collaborated with design and PM to ship new checkout in 6 months",
+        "A/B tested 12 variants; selected design increased revenue by $4.2M ARR"
+      ],
+      "techStack": ["React", "TypeScript", "AB Testing", "DataDog"],
+      "isPersonal": false
+    }
+  ],
+  "education": [
+    {
+      "id": "edu-001",
+      "institution": "University of California, Berkeley",
+      "degree": "B.S. in Computer Science",
+      "location": "Berkeley, CA",
+      "dateRange": "2014 - 2018",
+      "bullets": [
+        "GPA: 3.82 / 4.0",
+        "Teaching Assistant for CS 61B (Data Structures)",
+        "Undergraduate Researcher in Berkeley Database Group"
+      ]
+    },
+    {
+      "id": "edu-002",
+      "institution": "Stanford University",
+      "degree": "M.S. in Computer Science (Incomplete)",
+      "location": "Stanford, CA",
+      "dateRange": "2018 - 2019",
+      "bullets": [
+        "Left after 1 year to join Notion as early employee"
+      ]
+    }
+  ],
+  "skills": {
+    "categories": [
+      {
+        "name": "Languages",
+        "items": ["TypeScript", "Rust", "Python", "Go", "SQL"]
+      },
+      {
+        "name": "Frontend",
+        "items": ["React", "Next.js", "Vue.js", "Tailwind CSS", "WebGL"]
+      },
+      {
+        "name": "Backend",
+        "items": ["Node.js", "Fastify", "Django", "gRPC", "GraphQL"]
+      },
+      {
+        "name": "Data & Infra",
+        "items": ["PostgreSQL", "Redis", "Kafka", "Kubernetes", "AWS", "Terraform"]
+      },
+      {
+        "name": "Tools",
+        "items": ["Git", "Docker", "GitHub Actions", "Vite", "Webpack"]
+      }
+    ]
+  },
+  "languages": [
+    { "language": "English", "proficiency": "Native" },
+    { "language": "Mandarin", "proficiency": "Fluent" },
+    { "language": "Japanese", "proficiency": "Conversational" }
+  ],
+  "preferences": {
+    "aspirations": "Looking for a Staff Engineer or Engineering Manager role at a growth-stage startup (Series B-C) where I can drive technical strategy, mentor engineers, and ship impactful products.",
+    "preferredIndustries": ["Fintech", "Developer Tools", "SaaS", "AI / ML Infrastructure"],
+    "preferredRoles": ["Staff Engineer", "Engineering Manager", "Tech Lead", "Principal Engineer"]
+  },
+  "scrapedGithub": {
+    "username": "alexchen-dev",
+    "repos": [
+      {
+        "name": "rustydb",
+        "description": "Lightweight in-memory key-value store with persistent snapshots",
+        "url": "https://github.com/alexchen-dev/rustydb",
+        "stars": 2340,
+        "language": "Rust"
+      },
+      {
+        "name": "devdash",
+        "description": "Open-source developer dashboard",
+        "url": "https://github.com/alexchen-dev/devdash",
+        "stars": 1870,
+        "language": "TypeScript"
+      },
+      {
+        "name": "ts-raft",
+        "description": "Raft consensus implementation in TypeScript for educational purposes",
+        "url": "https://github.com/alexchen-dev/ts-raft",
+        "stars": 890,
+        "language": "TypeScript"
+      },
+      {
+        "name": "react-use-websocket",
+        "description": "React hook for robust WebSocket connections with auto-reconnect",
+        "url": "https://github.com/alexchen-dev/react-use-websocket",
+        "stars": 650,
+        "language": "TypeScript"
+      }
+    ]
+  },
+  "scrapedLinkedin": {
+    "headline": "Senior Software Engineer at Stripe | ex-Notion | Open Source Maintainer",
+    "summary": "Building developer tools and payment infrastructure. Previously helped scale Notion from 10 to 500 engineers.",
+    "experiences": [
+      {
+        "title": "Senior Software Engineer",
+        "company": "Stripe",
+        "dateRange": "2021 - Present",
+        "description": "Checkout team. Building design systems and payment flows."
+      },
+      {
+        "title": "Full-Stack Engineer",
+        "company": "Notion",
+        "dateRange": "2018 - 2021",
+        "description": "Core editor team. Real-time collaboration and performance."
+      }
+    ]
+  }
+}
