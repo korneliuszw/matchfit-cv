@@ -1,10 +1,10 @@
-import type { Template } from './types.ts'
+import type { Template } from "./types.ts";
 
 export const BUILTIN_TEMPLATES: readonly Template[] = [
-  {
-    id: 'modern-cv',
-    name: 'Modern CV',
-    skeleton: `#import "@preview/modern-cv:0.9.0": *
+	{
+		id: "modern-cv",
+		name: "Modern CV",
+		skeleton: `#import "@preview/modern-cv:0.10.0": *
 
 #show: resume.with(
   author: (
@@ -18,8 +18,10 @@ export const BUILTIN_TEMPLATES: readonly Template[] = [
       "{{primaryRole}}",
     ),
   ),
-  // Only include profile-picture if user has uploaded one:
+  // Only include profile-picture if user has uploaded one
   // profile-picture: image.decode("data:image/png;base64,..."),
+  // otherwise make it none
+  profile-picture: none,
   language: "en",
   colored-headers: true,
   show-footer: false,
@@ -90,18 +92,34 @@ export const BUILTIN_TEMPLATES: readonly Template[] = [
   ),
 )
 `,
-    requiresPackages: ['modern-cv@0.9.0'],
-    isBuiltin: true,
-  },
-]
+		requiresPackages: ["modern-cv@0.10.0"],
+		isBuiltin: true,
+		fonts: [
+			{ type: "bundled", path: "fonts/Font Awesome 7 Free-Regular-400.otf" },
+			{ type: "bundled", path: "fonts/Font Awesome 7 Free-Solid-900.otf" },
+			{ type: "bundled", path: "fonts/Font Awesome 7 Brands-Regular-400.otf" },
+			{ type: "google", family: "Source Sans 3" },
+			{ type: "google", family: "Roboto" },
+		],
+	},
+];
 
 export function findTemplateById(
-  id: string,
-  customTemplates: readonly Template[] = [],
+	id: string,
+	customTemplates: readonly Template[] = [],
 ): Template | undefined {
-  console.log('[MatchFitCV:TEMPLATES] findTemplateById:', id, 'custom count:', customTemplates.length)
-  const result = BUILTIN_TEMPLATES.find((t) => t.id === id)
-    ?? customTemplates.find((t) => t.id === id)
-  console.log('[MatchFitCV:TEMPLATES] findTemplateById result:', result?.id ?? 'NOT FOUND')
-  return result
+	console.log(
+		"[MatchFitCV:TEMPLATES] findTemplateById:",
+		id,
+		"custom count:",
+		customTemplates.length,
+	);
+	const result =
+		BUILTIN_TEMPLATES.find((t) => t.id === id) ??
+		customTemplates.find((t) => t.id === id);
+	console.log(
+		"[MatchFitCV:TEMPLATES] findTemplateById result:",
+		result?.id ?? "NOT FOUND",
+	);
+	return result;
 }

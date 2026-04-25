@@ -1,15 +1,15 @@
-import { $typst } from "@myriaddreamin/typst.ts";
-
-$typst.setCompilerInitOptions({
-	getModule: () => "/typst_ts_web_compiler_bg.wasm",
-});
+import { $typst, loadFonts } from "@myriaddreamin/typst.ts";
 
 console.log("[MatchFitCV:SANDBOX] Sandbox script loaded");
 
 window.parent.postMessage({ type: "sandbox-ready" }, "*");
 
 window.addEventListener("message", async (event) => {
-	const data = event.data as { action: string; typstSource: string };
+	const data = event.data as {
+		action: string;
+		typstSource: string;
+		fontBuffers: Uint8Array[];
+	};
 	if (data.action !== "compile") {
 		return;
 	}
@@ -17,9 +17,16 @@ window.addEventListener("message", async (event) => {
 	console.log(
 		"[MatchFitCV:SANDBOX] Starting compilation, source length:",
 		data.typstSource.length,
+		"fonts:",
+		data.fontBuffers?.length ?? 0,
 	);
 
 	try {
+		$typst.setCompilerInitOptions({
+			getModule: () => "/typst_ts_web_compiler_bg.wasm",
+			beforeBuild: [loadFonts(data.fontBuffers ?? [])],
+		});
+
 		const result = await $typst.pdf({ mainContent: data.typstSource });
 		if (!result) {
 			throw new Error("Compilation failed: no result from $typst.pdf()");

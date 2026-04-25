@@ -1,3 +1,6 @@
+import { resolveFonts } from "./fonts.ts";
+import type { FontSource } from "../shared/types.ts";
+
 console.log("[MatchFitCV:OFF] Offscreen document loaded", {
 	timestamp: Date.now(),
 });
@@ -7,8 +10,19 @@ iframe.src = chrome.runtime.getURL("src/sandbox/index.html");
 iframe.style.display = "none";
 document.body.appendChild(iframe);
 
-let pendingMessage: CompileMessage | null = null;
-let pendingSendResponse: ((response: unknown) => void) | null = null;
+interface CompilePayload {
+	target: "offscreen";
+	action: "compile";
+	typstSource: string;
+	fonts: readonly FontSource[];
+}
+
+interface PendingCompile {
+	message: CompilePayload;
+	sendResponse: (response: unknown) => void;
+}
+
+let pendingCompile: PendingCompile | null = null;
 let sandboxReady = false;
 
 iframe.onload = () => {
@@ -30,18 +44,20 @@ window.addEventListener("message", (event) => {
 	if (data.type === "sandbox-ready") {
 		console.log("[MatchFitCV:OFF] Sandbox reported ready");
 		sandboxReady = true;
-		if (pendingMessage && pendingSendResponse) {
-			forwardToSandbox(pendingMessage);
-			pendingMessage = null;
-			pendingSendResponse = null;
+		if (pendingCompile) {
+			forwardToSandbox(pendingCompile);
+			pendingCompile = null;
 		}
 		return;
 	}
 
-	if (!pendingSendResponse) {
-		console.warn("[MatchFitCV:OFF] No pending response callback");
+	if (!pendingCompile) {
+		console.warn("[MatchFitCV:OFF] No pending compile response callback");
 		return;
 	}
+
+	const { sendResponse } = pendingCompile;
+	pendingCompile = null;
 
 	if (data.success && data.pdfBuffer) {
 		const blob = new Blob([data.pdfBuffer.buffer as ArrayBuffer], {
@@ -49,36 +65,44 @@ window.addEventListener("message", (event) => {
 		});
 		const blobUrl = URL.createObjectURL(blob);
 		console.log("[MatchFitCV:OFF] Blob created, size:", blob.size);
-		pendingSendResponse({ success: true, blobUrl });
+		sendResponse({ success: true, blobUrl });
 	} else {
-		pendingSendResponse({
+		sendResponse({
 			success: false,
 			error: data.error ?? "Unknown sandbox error",
 		});
 	}
-
-	pendingSendResponse = null;
 });
 
-interface CompileMessage {
-	target: "offscreen";
-	action: "compile";
-	typstSource: string;
-}
+async function forwardToSandbox(pending: PendingCompile): Promise<void> {
+	const { message } = pending;
+	console.log("[MatchFitCV:OFF] Resolving fonts...");
+	let fontBuffers: Uint8Array[];
+	try {
+		fontBuffers = await resolveFonts(message.fonts);
+		console.log("[MatchFitCV:OFF] Resolved", fontBuffers.length, "font buffers");
+	} catch (error) {
+		console.error("[MatchFitCV:OFF] Font resolution failed:", error);
+		pending.sendResponse({ success: false, error: `Font resolution failed: ${String(error)}` });
+		return;
+	}
 
-function forwardToSandbox(message: CompileMessage) {
 	console.log("[MatchFitCV:OFF] Forwarding compile to sandbox iframe...");
-	iframe.contentWindow!.postMessage(
-		{ action: message.action, typstSource: message.typstSource },
-		"*",
-	);
+	const payload = {
+		action: message.action,
+		typstSource: message.typstSource,
+		fontBuffers,
+	};
+	const transferables = fontBuffers.map((b) => b.buffer);
+	iframe.contentWindow!.postMessage(payload, "*", transferables);
 }
 
 chrome.runtime.onMessage.addListener(
-	(message: CompileMessage, _sender, sendResponse) => {
+	(message: CompilePayload, _sender, sendResponse) => {
 		console.log("[MatchFitCV:OFF] Received message:", {
 			target: message.target,
 			action: message.action,
+			fonts: message.fonts?.length ?? 0,
 		});
 
 		if (message.target !== "offscreen" || message.action !== "compile") {
@@ -88,11 +112,10 @@ chrome.runtime.onMessage.addListener(
 
 		if (!sandboxReady) {
 			console.log("[MatchFitCV:OFF] Sandbox not ready yet, queueing...");
-			pendingMessage = message;
-			pendingSendResponse = sendResponse;
+			pendingCompile = { message, sendResponse };
 		} else {
-			pendingSendResponse = sendResponse;
-			forwardToSandbox(message);
+			pendingCompile = { message, sendResponse };
+			void forwardToSandbox(pendingCompile);
 		}
 
 		return true;

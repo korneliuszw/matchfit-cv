@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react'
-import type { ExtensionSettings, Template } from '../../shared/types.ts'
+import type { ExtensionSettings, Template, FontSource } from '../../shared/types.ts'
 import { BUILTIN_TEMPLATES } from '../../shared/templates.ts'
 
 interface SettingsFormProps {
@@ -18,6 +18,7 @@ export function SettingsForm({
   onRemoveTemplate,
 }: SettingsFormProps) {
   const [uploadError, setUploadError] = useState('')
+  const [fontFamilies, setFontFamilies] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   function handleChange<K extends keyof ExtensionSettings>(
@@ -25,6 +26,15 @@ export function SettingsForm({
     value: ExtensionSettings[K],
   ): void {
     onChange({ ...settings, [field]: value })
+  }
+
+  function parseFontFamilies(input: string): FontSource[] {
+    if (!input.trim()) return []
+    return input
+      .split(',')
+      .map((f) => f.trim())
+      .filter((f) => f.length > 0)
+      .map((family) => ({ type: 'google', family }))
   }
 
   function handleFileUpload(event: React.ChangeEvent<HTMLInputElement>): void {
@@ -39,15 +49,18 @@ export function SettingsForm({
     const reader = new FileReader()
     reader.onload = () => {
       const content = reader.result as string
+      const fonts = parseFontFamilies(fontFamilies)
       const template: Template = {
         id: `custom-${Date.now()}`,
         name: file.name.replace('.typ', ''),
         skeleton: content,
         requiresPackages: [],
         isBuiltin: false,
+        fonts,
       }
       onAddTemplate(template)
       setUploadError('')
+      setFontFamilies('')
       if (fileInputRef.current) {
         fileInputRef.current.value = ''
       }
@@ -126,6 +139,17 @@ export function SettingsForm({
             Upload your own Typst templates. The AI will use the template structure as a reference.
           </p>
 
+          <label className="block">
+            <span className="text-xs font-medium text-gray-600">Google Fonts families (comma-separated)</span>
+            <input
+              type="text"
+              value={fontFamilies}
+              onChange={(e) => setFontFamilies(e.target.value)}
+              placeholder="e.g. Inter, Roboto Mono"
+              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+            />
+          </label>
+
           <input
             ref={fileInputRef}
             type="file"
@@ -145,7 +169,14 @@ export function SettingsForm({
                   key={template.id}
                   className="flex items-center justify-between rounded-md border border-gray-200 px-3 py-2"
                 >
-                  <span className="text-sm text-gray-900">{template.name}</span>
+                  <div className="min-w-0 flex-1">
+                    <span className="text-sm text-gray-900">{template.name}</span>
+                    {template.fonts.length > 0 && (
+                      <span className="ml-2 text-xs text-gray-500">
+                        ({template.fonts.map((f) => f.type === 'google' ? f.family : 'bundled').join(', ')})
+                      </span>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={() => onRemoveTemplate(template.id)}

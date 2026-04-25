@@ -13,7 +13,8 @@ import { SettingsForm } from './components/SettingsForm.tsx'
 import { SiteSelectors } from './components/SiteSelectors.tsx'
 import { ImportExport } from './components/ImportExport.tsx'
 import { GithubImport } from './components/GithubImport.tsx'
-import type { GlobalProfile, ExtensionSettings, SiteSelector, ProjectEntry } from '../shared/types.ts'
+import type { GlobalProfile, ExtensionSettings, SiteSelector, ProjectEntry, Template } from '../shared/types.ts'
+import { setCustomTemplates } from '../shared/storage.ts'
 
 type TabId = 'profile' | 'experience' | 'projects' | 'education' | 'skills' | 'preferences' | 'settings' | 'selectors' | 'backup'
 
@@ -79,10 +80,14 @@ export default function App() {
     profile: GlobalProfile
     settings: ExtensionSettings
     selectors: readonly SiteSelector[]
+    customTemplates?: readonly Template[]
   }): Promise<void> {
     await saveProfile(data.profile)
     await saveSettings(data.settings)
     await saveSelectors(data.selectors)
+    if (data.customTemplates) {
+      await setCustomTemplates([...data.customTemplates])
+    }
     setDraftProfile(null)
     setDraftSettings(null)
     setDraftSelectors(null)
@@ -201,6 +206,7 @@ export default function App() {
             profile={displayProfile}
             settings={displaySettings}
             selectors={displaySelectors}
+            customTemplates={customTemplates}
             onImport={handleImport}
           />
         )}

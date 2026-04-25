@@ -1,4 +1,4 @@
-import type { GenerationState, GlobalProfile, ExtensionSettings, Question, LinkedinData } from '../shared/types.ts'
+import type { GenerationState, GlobalProfile, ExtensionSettings, Question, LinkedinData, FontSource } from '../shared/types.ts'
 import { getProfile, getSettings, setGenerationState, setProfile, getCustomTemplates } from '../shared/storage.ts'
 import { callLLM, parseLLMResponse } from '../shared/api.ts'
 import { buildGenerationPrompt } from '../shared/prompts.ts'
@@ -132,7 +132,7 @@ async function handleExtractJob(message: ExtractJobMessage): Promise<void> {
   try {
     console.log('[MatchFitCV:BG] Starting CV generation...')
     const result = await generateCV(profile, settings, message.description)
-    console.log('[MatchFitCV:BG] generateCV result:', { hasTypst: !!result.typst, hasQuestions: !!result.questions, questionsCount: result.questions?.length })
+    console.log('[MatchFitCV:BG] generateCV result:', { hasTypst: !!result.typst, hasQuestions: !!result.questions, questionsCount: result.questions?.length, fontsCount: result.fonts?.length })
 
     if (result.questions) {
       console.log('[MatchFitCV:BG] LLM returned questions, setting waiting-for-answers state')
@@ -153,7 +153,7 @@ async function handleExtractJob(message: ExtractJobMessage): Promise<void> {
       })
 
       console.log('[MatchFitCV:BG] Starting compileAndDownload...')
-      await compileAndDownload(result.typst)
+      await compileAndDownload(result.typst, result.fonts)
       console.log('[MatchFitCV:BG] compileAndDownload completed')
     } else {
       throw new Error('LLM returned neither typst nor questions')
@@ -214,7 +214,7 @@ async function handleAnswerQuestions(answers: Record<string, string>): Promise<v
       generatedTypst: result.typst,
     })
 
-    await compileAndDownload(result.typst)
+    await compileAndDownload(result.typst, result.fonts)
   }
 }
 
@@ -231,7 +231,7 @@ async function generateCV(
   settings: ExtensionSettings,
   jobDescription: string,
   previousAnswers?: Record<string, string>,
-): Promise<{ typst?: string; questions?: readonly Question[] }> {
+): Promise<{ typst?: string; questions?: readonly Question[]; fonts?: readonly FontSource[] }> {
   console.log('[MatchFitCV:BG] generateCV start', { model: settings.model, templateId: settings.selectedTemplateId, hasPreviousAnswers: !!previousAnswers })
 
   const customTemplates = await getCustomTemplates()
@@ -266,7 +266,7 @@ async function generateCV(
 
   const parsed = parseLLMResponse(response)
   console.log('[MatchFitCV:BG] Parsed response:', { hasTypst: !!parsed.typst, hasQuestions: !!parsed.questions })
-  return parsed
+  return { ...parsed, fonts: template.fonts }
 }
 
 async function handleLinkedInImport(data: LinkedinData): Promise<void> {
@@ -285,11 +285,11 @@ async function handleLinkedInImport(data: LinkedinData): Promise<void> {
   console.log('[MatchFitCV:BG] LinkedIn data saved to profile')
 }
 
-async function compileAndDownload(typstSource: string): Promise<void> {
-  console.log('[MatchFitCV:BG] compileAndDownload start, typst length:', typstSource.length)
+async function compileAndDownload(typstSource: string, fonts?: readonly FontSource[]): Promise<void> {
+  console.log('[MatchFitCV:BG] compileAndDownload start, typst length:', typstSource.length, 'fonts:', fonts?.length ?? 0)
   try {
     console.log('[MatchFitCV:BG] Calling compileTypstInOffscreen...')
-    const pdfBlob = await compileTypstInOffscreen(typstSource)
+    const pdfBlob = await compileTypstInOffscreen(typstSource, fonts)
     console.log('[MatchFitCV:BG] PDF compiled, blob size:', pdfBlob.size)
 
     console.log('[MatchFitCV:BG] Starting download...')
@@ -319,8 +319,8 @@ async function compileAndDownload(typstSource: string): Promise<void> {
 
 let compilationInProgress = false
 
-async function compileTypstInOffscreen(typstSource: string): Promise<Blob> {
-  console.log('[MatchFitCV:BG] compileTypstInOffscreen start, inProgress:', compilationInProgress)
+async function compileTypstInOffscreen(typstSource: string, fonts?: readonly FontSource[]): Promise<Blob> {
+  console.log('[MatchFitCV:BG] compileTypstInOffscreen start, inProgress:', compilationInProgress, 'fonts:', fonts?.length ?? 0)
   if (compilationInProgress) {
     throw new Error('Another compilation is already in progress. Please wait.')
   }
@@ -328,7 +328,7 @@ async function compileTypstInOffscreen(typstSource: string): Promise<Blob> {
   compilationInProgress = true
 
   try {
-    const result = await runCompilation(typstSource)
+    const result = await runCompilation(typstSource, fonts)
     console.log('[MatchFitCV:BG] runCompilation returned successfully')
     return result
   } finally {
@@ -339,8 +339,8 @@ async function compileTypstInOffscreen(typstSource: string): Promise<Blob> {
   }
 }
 
-async function runCompilation(typstSource: string): Promise<Blob> {
-  console.log('[MatchFitCV:BG] runCompilation start')
+async function runCompilation(typstSource: string, fonts?: readonly FontSource[]): Promise<Blob> {
+  console.log('[MatchFitCV:BG] runCompilation start, fonts:', fonts?.length ?? 0)
   const offscreenUrl = chrome.runtime.getURL('src/offscreen/index.html')
 
   const existingContexts = await chrome.runtime.getContexts({
@@ -365,6 +365,7 @@ async function runCompilation(typstSource: string): Promise<Blob> {
     target: 'offscreen',
     action: 'compile',
     typstSource,
+    fonts: fonts ?? [],
   })
   console.log('[MatchFitCV:BG] Received response from offscreen:', response)
 

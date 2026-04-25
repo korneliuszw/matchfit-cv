@@ -1,42 +1,42 @@
 {
-  "name": "matchfit-cv",
-  "private": true,
-  "version": "0.0.0",
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "watch": "tsc -b --watch & vite build --watch",
-    "lint": "eslint .",
-    "preview": "vite preview"
-  },
-  "dependencies": {
-    "@ai-sdk/openai": "^3.0.53",
-    "@myriaddreamin/typst-ts-web-compiler": "^0.7.0-rc2",
-    "@myriaddreamin/typst.ts": "^0.7.0-rc2",
-    "@tailwindcss/vite": "^4.2.4",
-    "ai": "^6.0.168",
-    "react": "^19.2.5",
-    "react-dom": "^19.2.5"
-  },
-  "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "@types/chrome": "^0.1.40",
-    "@types/node": "^24.12.2",
-    "@types/react": "^19.2.14",
-    "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^6.0.1",
-    "autoprefixer": "^10.5.0",
-    "eslint": "^10.2.1",
-    "eslint-plugin-react-hooks": "^7.1.1",
-    "eslint-plugin-react-refresh": "^0.5.2",
-    "globals": "^17.5.0",
-    "postcss": "^8.5.10",
-    "tailwindcss": "^4.2.4",
-    "typescript": "~6.0.2",
-    "typescript-eslint": "^8.58.2",
-    "vite": "^8.0.10",
-    "vite-plugin-wasm": "^3.6.0",
-    "vite-plugin-web-extension": "^4.5.1"
-  }
+	"name": "matchfit-cv",
+	"private": true,
+	"version": "0.0.0",
+	"type": "module",
+	"scripts": {
+		"dev": "vite",
+		"build": "tsc -b && vite build",
+		"watch": "tsc -b --watch & vite build --watch",
+		"lint": "eslint .",
+		"preview": "vite preview"
+	},
+	"dependencies": {
+		"@ai-sdk/openai": "^3.0.53",
+		"@myriaddreamin/typst-ts-web-compiler": "^0.7.0-rc2",
+		"@myriaddreamin/typst.ts": "^0.7.0-rc2",
+		"@tailwindcss/vite": "^4.2.4",
+		"ai": "^6.0.168",
+		"react": "^19.2.5",
+		"react-dom": "^19.2.5"
+	},
+	"devDependencies": {
+		"@eslint/js": "^10.0.1",
+		"@types/chrome": "^0.1.40",
+		"@types/node": "^24.12.2",
+		"@types/react": "^19.2.14",
+		"@types/react-dom": "^19.2.3",
+		"@vitejs/plugin-react": "^6.0.1",
+		"autoprefixer": "^10.5.0",
+		"eslint": "^10.2.1",
+		"eslint-plugin-react-hooks": "^7.1.1",
+		"eslint-plugin-react-refresh": "^0.5.2",
+		"globals": "^17.5.0",
+		"postcss": "^8.5.10",
+		"tailwindcss": "^4.2.4",
+		"typescript": "~6.0.2",
+		"typescript-eslint": "^8.58.2",
+		"vite": "^8.0.10",
+		"vite-plugin-wasm": "^3.6.0",
+		"vite-plugin-web-extension": "^4.5.1"
+	}
 }

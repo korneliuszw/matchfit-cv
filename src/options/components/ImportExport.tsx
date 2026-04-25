@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import type { GlobalProfile, ExtensionSettings, SiteSelector } from '../../shared/types.ts'
+import type { GlobalProfile, ExtensionSettings, SiteSelector, Template } from '../../shared/types.ts'
 
 interface ImportExportProps {
   profile: GlobalProfile
   settings: ExtensionSettings
   selectors: readonly SiteSelector[]
+  customTemplates: readonly Template[]
   onImport: (data: ExportData) => void
 }
 
@@ -12,11 +13,12 @@ interface ExportData {
   profile: GlobalProfile
   settings: ExtensionSettings
   selectors: readonly SiteSelector[]
+  customTemplates: readonly Template[]
   version: string
   exportedAt: string
 }
 
-export function ImportExport({ profile, settings, selectors, onImport }: ImportExportProps) {
+export function ImportExport({ profile, settings, selectors, customTemplates, onImport }: ImportExportProps) {
   const [importText, setImportText] = useState('')
 
   function handleExport(): void {
@@ -24,6 +26,7 @@ export function ImportExport({ profile, settings, selectors, onImport }: ImportE
       profile,
       settings,
       selectors,
+      customTemplates,
       version: '1.0',
       exportedAt: new Date().toISOString(),
     }
@@ -63,7 +66,7 @@ export function ImportExport({ profile, settings, selectors, onImport }: ImportE
       <div className="rounded-lg border border-gray-200 bg-white p-4 space-y-3">
         <h3 className="font-medium text-gray-900">Export</h3>
         <p className="text-sm text-gray-600">
-          Download a JSON file containing your profile, settings, and site selectors.
+          Download a JSON file containing your profile, settings, site selectors, and custom templates.
         </p>
         <button
           type="button"

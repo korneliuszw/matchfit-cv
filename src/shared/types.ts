@@ -143,10 +143,15 @@ export interface Question {
   readonly context: string
 }
 
+export type FontSource =
+  | { readonly type: 'google'; readonly family: string }
+  | { readonly type: 'bundled'; readonly path: string }
+
 export interface Template {
   readonly id: string
   readonly name: string
   readonly skeleton: string
   readonly requiresPackages: readonly string[]
   readonly isBuiltin: boolean
+  readonly fonts: readonly FontSource[]
 }
