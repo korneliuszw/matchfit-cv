@@ -1,5 +1,5 @@
-import { resolveFonts } from "./fonts.ts";
 import type { FontSource } from "../shared/types.ts";
+import { resolveFonts } from "./fonts.ts";
 
 console.log("[MatchFitCV:OFF] Offscreen document loaded", {
 	timestamp: Date.now(),
@@ -37,7 +37,7 @@ window.addEventListener("message", (event) => {
 	const data = event.data as {
 		type?: string;
 		success?: boolean;
-		pdfBuffer?: Uint8Array;
+		pdfBase64?: string;
 		error?: string;
 	};
 
@@ -59,13 +59,9 @@ window.addEventListener("message", (event) => {
 	const { sendResponse } = pendingCompile;
 	pendingCompile = null;
 
-	if (data.success && data.pdfBuffer) {
-		const blob = new Blob([data.pdfBuffer.buffer as ArrayBuffer], {
-			type: "application/pdf",
-		});
-		const blobUrl = URL.createObjectURL(blob);
-		console.log("[MatchFitCV:OFF] Blob created, size:", blob.size);
-		sendResponse({ success: true, blobUrl });
+	if (data.success && data.pdfBase64) {
+		console.log("[MatchFitCV:OFF] PDF base64 received, length:", data.pdfBase64.length);
+		sendResponse({ success: true, pdfBase64: data.pdfBase64 });
 	} else {
 		sendResponse({
 			success: false,
@@ -80,10 +76,17 @@ async function forwardToSandbox(pending: PendingCompile): Promise<void> {
 	let fontBuffers: Uint8Array[];
 	try {
 		fontBuffers = await resolveFonts(message.fonts);
-		console.log("[MatchFitCV:OFF] Resolved", fontBuffers.length, "font buffers");
+		console.log(
+			"[MatchFitCV:OFF] Resolved",
+			fontBuffers.length,
+			"font buffers",
+		);
 	} catch (error) {
 		console.error("[MatchFitCV:OFF] Font resolution failed:", error);
-		pending.sendResponse({ success: false, error: `Font resolution failed: ${String(error)}` });
+		pending.sendResponse({
+			success: false,
+			error: `Font resolution failed: ${String(error)}`,
+		});
 		return;
 	}
 

@@ -1,5 +1,13 @@
 import { $typst, loadFonts } from "@myriaddreamin/typst.ts";
 
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+	let binary = "";
+	for (let i = 0; i < bytes.byteLength; i++) {
+		binary += String.fromCharCode(bytes[i]);
+	}
+	return btoa(binary);
+}
+
 console.log("[MatchFitCV:SANDBOX] Sandbox script loaded");
 
 window.parent.postMessage({ type: "sandbox-ready" }, "*");
@@ -27,19 +35,19 @@ window.addEventListener("message", async (event) => {
 			beforeBuild: [loadFonts(data.fontBuffers ?? [])],
 		});
 
-		const result = await $typst.pdf({ mainContent: data.typstSource });
-		if (!result) {
+		const pdfBuffer = await $typst.pdf({ mainContent: data.typstSource });
+		if (!pdfBuffer) {
 			throw new Error("Compilation failed: no result from $typst.pdf()");
 		}
 
-		const pdfBuffer = result;
+		const pdfBase64 = uint8ArrayToBase64(pdfBuffer);
 		console.log(
-			"[MatchFitCV:SANDBOX] Compilation successful, size:",
-			pdfBuffer.length,
+			"[MatchFitCV:SANDBOX] Compilation successful, base64 length:",
+			pdfBase64.length,
 		);
 
 		window.parent.postMessage(
-			{ success: true, pdfBuffer },
+			{ success: true, pdfBase64 },
 			"*",
 		);
 	} catch (error) {

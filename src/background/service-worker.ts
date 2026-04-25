@@ -289,11 +289,11 @@ async function compileAndDownload(typstSource: string, fonts?: readonly FontSour
   console.log('[MatchFitCV:BG] compileAndDownload start, typst length:', typstSource.length, 'fonts:', fonts?.length ?? 0)
   try {
     console.log('[MatchFitCV:BG] Calling compileTypstInOffscreen...')
-    const pdfBlob = await compileTypstInOffscreen(typstSource, fonts)
-    console.log('[MatchFitCV:BG] PDF compiled, blob size:', pdfBlob.size)
+    const pdfBase64 = await compileTypstInOffscreen(typstSource, fonts)
+    console.log('[MatchFitCV:BG] PDF compiled, base64 length:', pdfBase64.length)
 
     console.log('[MatchFitCV:BG] Starting download...')
-    await downloadPdf(pdfBlob)
+    await downloadPdf(pdfBase64)
     console.log('[MatchFitCV:BG] Download initiated')
 
     const state = await getGenerationStateFromStorage()
@@ -319,7 +319,7 @@ async function compileAndDownload(typstSource: string, fonts?: readonly FontSour
 
 let compilationInProgress = false
 
-async function compileTypstInOffscreen(typstSource: string, fonts?: readonly FontSource[]): Promise<Blob> {
+async function compileTypstInOffscreen(typstSource: string, fonts?: readonly FontSource[]): Promise<string> {
   console.log('[MatchFitCV:BG] compileTypstInOffscreen start, inProgress:', compilationInProgress, 'fonts:', fonts?.length ?? 0)
   if (compilationInProgress) {
     throw new Error('Another compilation is already in progress. Please wait.')
@@ -339,7 +339,7 @@ async function compileTypstInOffscreen(typstSource: string, fonts?: readonly Fon
   }
 }
 
-async function runCompilation(typstSource: string, fonts?: readonly FontSource[]): Promise<Blob> {
+async function runCompilation(typstSource: string, fonts?: readonly FontSource[]): Promise<string> {
   console.log('[MatchFitCV:BG] runCompilation start, fonts:', fonts?.length ?? 0)
   const offscreenUrl = chrome.runtime.getURL('src/offscreen/index.html')
 
@@ -369,21 +369,18 @@ async function runCompilation(typstSource: string, fonts?: readonly FontSource[]
   })
   console.log('[MatchFitCV:BG] Received response from offscreen:', response)
 
-  const msg = response as { success: boolean; blobUrl?: string; error?: string }
+  const msg = response as { success: boolean; pdfBase64?: string; error?: string }
 
   if (!msg.success) {
     throw new Error(msg.error ?? 'Unknown compilation error')
   }
 
-  if (msg.blobUrl) {
-    console.log('[MatchFitCV:BG] Fetching blob from URL...')
-    const blob = await fetch(msg.blobUrl).then((res) => res.blob())
-    URL.revokeObjectURL(msg.blobUrl)
-    console.log('[MatchFitCV:BG] Blob fetched, size:', blob.size)
-    return blob
+  if (msg.pdfBase64) {
+    console.log('[MatchFitCV:BG] PDF base64 received, length:', msg.pdfBase64.length)
+    return msg.pdfBase64
   }
 
-  throw new Error('No blobUrl in successful response')
+  throw new Error('No pdfBase64 in successful response')
 }
 
 async function closeOffscreenDocument(): Promise<void> {
@@ -400,8 +397,8 @@ async function closeOffscreenDocument(): Promise<void> {
   }
 }
 
-async function downloadPdf(blob: Blob): Promise<void> {
-  const url = URL.createObjectURL(blob)
+async function downloadPdf(pdfBase64: string): Promise<void> {
+  const url = `data:application/pdf;base64,${pdfBase64}`
 
   await chrome.downloads.download({
     url,
@@ -409,6 +406,5 @@ async function downloadPdf(blob: Blob): Promise<void> {
     saveAs: true,
   })
 
-  URL.revokeObjectURL(url)
   console.log('[MatchFitCV:BG] PDF download triggered')
 }
