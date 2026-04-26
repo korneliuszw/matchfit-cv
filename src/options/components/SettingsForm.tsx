@@ -116,6 +116,25 @@ export function SettingsForm({
       </div>
 
       <div className="space-y-4 border-t border-gray-200 pt-6">
+        <h2 className="text-xl font-semibold text-gray-900">GitHub Integration</h2>
+
+        <label className="block">
+          <span className="text-sm font-medium text-gray-700">Personal Access Token</span>
+          <input
+            type="password"
+            value={settings.githubToken ?? ''}
+            onChange={(e) => handleChange('githubToken', e.target.value || undefined)}
+            placeholder="ghp_..."
+            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+          />
+          <span className="mt-1 text-xs text-gray-500">
+            Optional. Increases API rate limit from 60 to 5,000 req/hr. Create at{' '}
+            github.com/settings/tokens — only needs <code>public_repo</code> scope.
+          </span>
+        </label>
+      </div>
+
+      <div className="space-y-4 border-t border-gray-200 pt-6">
         <h2 className="text-xl font-semibold text-gray-900">CV Template</h2>
 
         <label className="block">

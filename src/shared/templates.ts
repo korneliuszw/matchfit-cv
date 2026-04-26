@@ -18,14 +18,16 @@ export const BUILTIN_TEMPLATES: readonly Template[] = [
       "{{primaryRole}}",
     ),
   ),
-  // Only include profile-picture if user has uploaded one
-  // profile-picture: image.decode("data:image/png;base64,..."),
-  // otherwise make it none
-  profile-picture: none,
+  // profile-picture will be swapped by the extension after generation.
+  // Leave __PROFILE_PICTURE__ exactly as-is; do not replace it.
+  profile-picture: __PROFILE_PICTURE__,
   language: "en",
   colored-headers: true,
   show-footer: false,
 )
+
+// here write a "About Me" section based on the user profile and job description. Keep it concise (2-3 sentences) and impactful, write in 1st person as the candidate. Make it sound natural and not robotic, don't overdo it and exaggerate. Just raw text, no formatting needed.
+
 
 = Experience
 

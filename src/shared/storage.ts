@@ -5,6 +5,7 @@ import type {
   SiteSelector,
   Template,
 } from './types.ts'
+import { DEFAULT_SITE_SELECTORS } from './constants.ts'
 
 const STORAGE_KEYS = {
   profile: 'matchfit_profile',
@@ -57,8 +58,17 @@ export async function setSettings(settings: ExtensionSettings): Promise<void> {
   return writeStorage(STORAGE_KEYS.settings, settings)
 }
 
-export async function getSiteSelectors(): Promise<SiteSelector[] | undefined> {
-  return readStorage(STORAGE_KEYS.selectors)
+export async function getSiteSelectors(): Promise<SiteSelector[]> {
+  const stored = await readStorage(STORAGE_KEYS.selectors)
+  const base = stored ?? []
+  const storedNames = new Set(base.map((s) => s.name))
+  const missing = DEFAULT_SITE_SELECTORS.filter((d) => !storedNames.has(d.name))
+  if (missing.length > 0) {
+    const merged = [...base, ...missing]
+    await writeStorage(STORAGE_KEYS.selectors, merged)
+    return merged
+  }
+  return base
 }
 
 export async function setSiteSelectors(

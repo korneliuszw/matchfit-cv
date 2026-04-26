@@ -156,7 +156,7 @@ export default function App() {
 
         {activeTab === 'projects' && (
           <div className="space-y-8">
-            <GithubImport onImport={handleGithubImport} />
+            <GithubImport onImport={handleGithubImport} settings={displaySettings} />
             <ProjectForm
               entries={displayProfile.projects}
               onChange={(projects) => handleProfileChange({ projects })}

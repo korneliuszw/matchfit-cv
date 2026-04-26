@@ -104,6 +104,7 @@ export interface ExtensionSettings {
   readonly apiKey: string
   readonly model: string
   readonly selectedTemplateId: string
+  readonly githubToken?: string
 }
 
 export interface SiteSelector {

@@ -1,75 +1,198 @@
-import { createOpenAI } from '@ai-sdk/openai'
-import { generateText } from 'ai'
-import type { Question } from './types.ts'
+import { createOpenAI } from "@ai-sdk/openai";
+import { generateText, tool } from "ai";
+import { z } from "zod";
+import type { Question } from "./types.ts";
 
 interface ApiConfig {
-  apiUrl: string
-  apiKey: string
-  model: string
+	apiUrl: string;
+	apiKey: string;
+	model: string;
 }
 
-export async function callLLM(config: ApiConfig, prompt: string): Promise<string> {
-  console.log('[MatchFitCV:API] callLLM start', {
-    apiUrl: config.apiUrl,
-    model: config.model,
-    apiKeyPresent: !!config.apiKey,
-    promptLength: prompt.length,
-  })
+const requestMissingInformation = tool({
+	description:
+		"Request additional information from the user when critical fields are structurally absent from their profile and the CV cannot be completed without them. " +
+		"Only use this when a required field is empty/missing (e.g., no email, no phone, no experience entries, no education, a job title missing for a role). " +
+		"NEVER use this to ask for content you can synthesize yourself — compose professional summaries, rephrase bullets, and fill descriptions from existing profile facts. " +
+		"NEVER ask the user to write something you could write for them.",
+	inputSchema: z.object({
+		questions: z
+			.array(
+				z.object({
+					id: z
+						.string()
+						.describe('Unique snake_case identifier (e.g., "missing_phone")'),
+					field: z
+						.string()
+						.describe('Profile field in dot notation (e.g., "personal.phone")'),
+					question: z.string().describe("Concise question text"),
+					context: z
+						.string()
+						.describe("Why this is needed for this specific job"),
+				}),
+			)
+			.min(1)
+			.max(5),
+		reason: z
+			.string()
+			.describe("Brief explanation of why the CV cannot be generated"),
+	}),
+});
 
-  try {
-    const openai = createOpenAI({
-      baseURL: config.apiUrl,
-      apiKey: config.apiKey,
-    })
-    console.log('[MatchFitCV:API] OpenAI provider created with baseURL:', config.apiUrl)
+export async function callLLM(
+	config: ApiConfig,
+	prompt: string,
+): Promise<{ text: string } | { questions: readonly Question[] }> {
+	console.log("[MatchFitCV:API] callLLM start", {
+		apiUrl: config.apiUrl,
+		model: config.model,
+		apiKeyPresent: !!config.apiKey,
+		promptLength: prompt.length,
+	});
 
-    console.log('[MatchFitCV:API] Calling generateText...')
-    const result = await generateText({
-      model: openai.chat(config.model),
-      system: SYSTEM_PROMPT,
-      prompt,
-      temperature: 0.3,
-    })
+	try {
+		const openai = createOpenAI({
+			baseURL: config.apiUrl,
+			apiKey: config.apiKey,
+		});
+		console.log(
+			"[MatchFitCV:API] OpenAI provider created with baseURL:",
+			config.apiUrl,
+		);
 
-    console.log('[MatchFitCV:API] generateText succeeded, response length:', result.text.length)
-    console.log('[MatchFitCV:API] Response preview (first 200 chars):', result.text.slice(0, 200))
-    return result.text
-  } catch (error) {
-    console.error('[MatchFitCV:API] LLM call failed:', error)
-    throw error
-  }
+		console.log("[MatchFitCV:API] Calling generateText with tools...");
+		const result = await generateText({
+			model: openai.chat(config.model),
+			system: SYSTEM_PROMPT,
+			prompt,
+			temperature: 0.7,
+			tools: {
+				requestMissingInformation,
+			},
+		});
+
+		console.log("[MatchFitCV:API] generateText result:", {
+			textLength: result.text.length,
+			toolCallCount: result.toolCalls.length,
+			finishReason: result.finishReason,
+		});
+
+		if (result.toolCalls.length > 0) {
+			const call = result.toolCalls[0];
+			if (call.toolName === "requestMissingInformation") {
+				const input = call.input as { questions: Question[]; reason: string };
+				console.log(
+					"[MatchFitCV:API] Model requested missing info, questions:",
+					input.questions.length,
+				);
+				return { questions: input.questions };
+			}
+		}
+
+		console.log(
+			"[MatchFitCV:API] Model returned text, length:",
+			result.text.length,
+		);
+		return { text: result.text };
+	} catch (error) {
+		console.error("[MatchFitCV:API] LLM call failed:", error);
+		throw error;
+	}
 }
 
 export function parseLLMResponse(content: string): {
-  typst?: string
-  questions?: readonly Question[]
+	typst?: string;
+	questions?: readonly Question[];
 } {
-  console.log('[MatchFitCV:API] parseLLMResponse start, content length:', content.length)
-  const trimmed = content.trim()
+	console.log(
+		"[MatchFitCV:API] parseLLMResponse start, content length:",
+		content.length,
+	);
+	const trimmed = content.trim();
 
-  const typstMatch = trimmed.match(/```typ\s*([\s\S]*?)```/)
-  if (typstMatch) {
-    console.log('[MatchFitCV:API] Found Typst code block, length:', typstMatch[1].trim().length)
-    return { typst: typstMatch[1].trim() }
-  }
+	const typstMatch = trimmed.match(/```typ\s*([\s\S]*?)```/);
+	if (typstMatch) {
+		console.log(
+			"[MatchFitCV:API] Found Typst code block, length:",
+			typstMatch[1].trim().length,
+		);
+		return { typst: typstMatch[1].trim() };
+	}
 
-  try {
-    const json = JSON.parse(trimmed)
-    if (Array.isArray(json.questions)) {
-      console.log('[MatchFitCV:API] Found JSON questions array, count:', json.questions.length)
-      return { questions: json.questions as Question[] }
-    }
-  } catch {
-    console.log('[MatchFitCV:API] Content is not valid JSON')
-  }
+	if (trimmed.includes("#show") || trimmed.includes("#import")) {
+		console.log("[MatchFitCV:API] Detected raw Typst content via heuristics");
+		return { typst: trimmed };
+	}
 
-  if (trimmed.includes('#show') || trimmed.includes('#import')) {
-    console.log('[MatchFitCV:API] Detected raw Typst content via heuristics')
-    return { typst: trimmed }
-  }
-
-  console.error('[MatchFitCV:API] Could not parse response. Preview:', trimmed.slice(0, 300))
-  throw new Error('Could not parse LLM response: neither Typst nor questions JSON found')
+	console.error(
+		"[MatchFitCV:API] Could not parse response. Preview:",
+		trimmed.slice(0, 300),
+	);
+	throw new Error(
+		"Could not parse LLM response: neither Typst nor questions JSON found",
+	);
 }
 
-const SYSTEM_PROMPT = `You are an expert CV writer. Your task is to generate a tailored CV for a specific job application using ONLY facts from the user's global profile. You may rephrase bullets to emphasize relevant skills, select the most appropriate experiences and projects, and omit irrelevant items. NEVER invent companies, dates, technologies, achievements, or education not present in the profile. Keep all names, dates, and institutions EXACTLY as provided.`
+export async function summarizeProject(
+	config: ApiConfig,
+	repoName: string,
+	repoDescription: string | null,
+	readme: string | null,
+	agentsMd: string | null,
+	languages: Record<string, number>,
+): Promise<{
+	description: string;
+	bullets: string[];
+	techStack: string[];
+} | null> {
+	if (!config.apiKey) return null;
+
+	const readmeExcerpt = readme ? readme.slice(0, 6000) : "Not available";
+	const agentsExcerpt = agentsMd ? agentsMd.slice(0, 4000) : "Not available";
+	const languageList = Object.keys(languages).join(", ") || "Unknown";
+
+	const prompt = `Analyze this GitHub project and generate a concise summary suitable for a CV/resume. Focus on details relevant to job applications.
+
+Project: ${repoName}
+Existing description: ${repoDescription || "None"}
+README excerpt: ${readmeExcerpt}
+AGENTS.md excerpt: ${agentsExcerpt}
+Languages: ${languageList}
+
+Return ONLY a JSON object (no markdown fence, no extra text):
+{
+  "description": "concise 2-3 sentence description of what the project does and its value",
+  "bullets": ["key achievement or feature 1", "key achievement or feature 2", "key achievement or feature 3"],
+  "techStack": ["technology1", "technology2", "technology3"]
+}`;
+
+	try {
+		const openai = createOpenAI({
+			baseURL: config.apiUrl,
+			apiKey: config.apiKey,
+		});
+		const result = await generateText({
+			model: openai.chat(config.model),
+			prompt,
+			temperature: 0.3,
+		});
+
+		const jsonMatch = result.text.match(/\{[\s\S]*\}/);
+		if (!jsonMatch) return null;
+		const parsed = JSON.parse(jsonMatch[0]) as {
+			description?: string;
+			bullets?: string[];
+			techStack?: string[];
+		};
+		if (!parsed.description) return null;
+		return {
+			description: parsed.description,
+			bullets: Array.isArray(parsed.bullets) ? parsed.bullets : [],
+			techStack: Array.isArray(parsed.techStack) ? parsed.techStack : [],
+		};
+	} catch {
+		return null;
+	}
+}
+
+const SYSTEM_PROMPT = `You are an expert CV writer. Your task is to generate a tailored CV for a specific job application using ONLY facts from the user's global profile. You may rephrase bullets to emphasize relevant skills, select the most appropriate experiences and projects, and omit irrelevant items. NEVER invent companies, dates, technologies, achievements, or education not present in the profile. Keep all names, dates, and institutions EXACTLY as provided.`;

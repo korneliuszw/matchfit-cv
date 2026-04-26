@@ -24,6 +24,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   apiKey: '',
   model: 'gpt-4o',
   selectedTemplateId: 'modern-cv',
+  githubToken: '',
 }
 
 export const DEFAULT_SITE_SELECTORS: readonly SiteSelector[] = [
@@ -64,6 +65,22 @@ export const DEFAULT_SITE_SELECTORS: readonly SiteSelector[] = [
     name: 'Wellfound',
     urlPattern: '*://*.wellfound.com/*',
     selector: '[class*="description"]',
+    fallbackToBody: true,
+    isEnabled: true,
+  },
+  {
+    id: crypto.randomUUID(),
+    name: 'JustJoinIT',
+    urlPattern: '*://*.justjoin.it/*',
+    selector: 'script[type="application/ld+json"]',
+    fallbackToBody: true,
+    isEnabled: true,
+  },
+  {
+    id: crypto.randomUUID(),
+    name: 'Pracuj.pl',
+    urlPattern: '*://*.pracuj.pl/praca*',
+    selector: 'script[type="application/ld+json"]',
     fallbackToBody: true,
     isEnabled: true,
   },

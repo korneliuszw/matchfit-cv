@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import type { SiteSelector } from '../../shared/types.ts'
 import { getSiteSelectors, setSiteSelectors } from '../../shared/storage.ts'
-import { DEFAULT_SITE_SELECTORS } from '../../shared/constants.ts'
 
 interface UseSiteSelectorsResult {
   selectors: readonly SiteSelector[]
@@ -16,9 +15,9 @@ export function useSiteSelectors(): UseSiteSelectorsResult {
   useEffect(() => {
     let cancelled = false
 
-    getSiteSelectors().then((stored) => {
+    getSiteSelectors().then((selectors) => {
       if (cancelled) return
-      setSelectorsState(stored ?? [...DEFAULT_SITE_SELECTORS])
+      setSelectorsState(selectors)
       setIsLoading(false)
     })
 

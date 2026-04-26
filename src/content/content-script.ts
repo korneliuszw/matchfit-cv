@@ -1,4 +1,5 @@
 import type { SiteSelector } from '../shared/types.ts'
+import { getSiteSelectors } from '../shared/storage.ts'
 
 const GENERATE_BUTTON_ID = 'matchfit-cv-generate-btn'
 const IMPORT_BUTTON_ID = 'matchfit-cv-linkedin-import'
@@ -98,10 +99,82 @@ function removeButton(id: string): void {
   }
 }
 
+function formatJsonLdJobPosting(jobPosting: Record<string, unknown>): string | undefined {
+  const parts: string[] = []
+
+  const add = (value: unknown) => {
+    if (typeof value === 'string' && value.trim()) {
+      parts.push(value.trim())
+    }
+  }
+
+  add(jobPosting.title)
+
+  const org = jobPosting.hiringOrganization
+  if (typeof org === 'string') {
+    add(org)
+  } else if (typeof org === 'object' && org !== null) {
+    add((org as Record<string, unknown>).name)
+  }
+
+  add(jobPosting.description)
+  add(jobPosting.responsibilities)
+  add(jobPosting.experienceRequirements)
+  add(jobPosting.employmentType)
+  add(jobPosting.industry)
+  add(jobPosting.jobBenefits)
+
+  const loc = jobPosting.jobLocation
+  if (typeof loc === 'object' && loc !== null) {
+    const location = loc as Record<string, unknown>
+    add(location.name)
+    const address = location.address
+    if (typeof address === 'object' && address !== null) {
+      const addr = address as Record<string, unknown>
+      const addrStr = [addr.streetAddress, addr.addressLocality, addr.addressRegion, addr.addressCountry]
+        .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        .join(', ')
+      if (addrStr) parts.push(addrStr)
+    }
+  }
+
+  return parts.length > 0 ? parts.join('\n\n') : undefined
+}
+
+function extractJsonLdDescription(script: HTMLScriptElement): string | undefined {
+  try {
+    const json = JSON.parse(script.textContent ?? '')
+    const data = Array.isArray(json) ? json : [json]
+    const jobPosting = data.find((item) => item['@type'] === 'JobPosting')
+    if (!jobPosting) return undefined
+    return formatJsonLdJobPosting(jobPosting)
+  } catch {
+    return undefined
+  }
+}
+
+function findJsonLdJobDescription(): string | undefined {
+  const scripts = document.querySelectorAll('script[type="application/ld+json"]')
+  for (const script of Array.from(scripts)) {
+    const desc = extractJsonLdDescription(script as HTMLScriptElement)
+    if (desc) return desc
+  }
+  return undefined
+}
+
 function extractJobDescription(selector: string, fallbackToBody: boolean): string {
   console.log('[MatchFitCV:CS] extractJobDescription start, selector:', selector, 'fallback:', fallbackToBody)
   const element = document.querySelector(selector)
   if (element) {
+    if (element.tagName.toLowerCase() === 'script' && element.getAttribute('type') === 'application/ld+json') {
+      const description = extractJsonLdDescription(element as HTMLScriptElement)
+        ?? findJsonLdJobDescription()
+      if (description) {
+        console.log('[MatchFitCV:CS] Found job description via JSON-LD, length:', description.length)
+        return description
+      }
+    }
+
     const text = (element as HTMLElement).innerText?.trim()
     if (text) {
       console.log('[MatchFitCV:CS] Found job description via selector, length:', text.length)
@@ -110,6 +183,12 @@ function extractJobDescription(selector: string, fallbackToBody: boolean): strin
   }
 
   if (fallbackToBody) {
+    const jsonLdDesc = findJsonLdJobDescription()
+    if (jsonLdDesc) {
+      console.log('[MatchFitCV:CS] Found job description via JSON-LD fallback, length:', jsonLdDesc.length)
+      return jsonLdDesc
+    }
+
     const bodyText = document.body.innerText.trim()
     console.log('[MatchFitCV:CS] Falling back to body text, length:', bodyText.length)
     return bodyText
@@ -223,13 +302,9 @@ async function handleLinkedInImport(): Promise<void> {
 }
 
 async function readSelectorsFromStorage(): Promise<readonly SiteSelector[]> {
-  return new Promise((resolve) => {
-    chrome.storage.local.get('matchfit_selectors', (result) => {
-      const stored = result.matchfit_selectors as SiteSelector[] | undefined
-      console.log('[MatchFitCV:CS] Read selectors from storage:', stored?.length ?? 0)
-      resolve(stored ?? [])
-    })
-  })
+  const selectors = await getSiteSelectors()
+  console.log('[MatchFitCV:CS] Read selectors from storage:', selectors.length)
+  return selectors
 }
 
 async function updatePage(): Promise<void> {
