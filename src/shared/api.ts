@@ -11,7 +11,7 @@ interface ApiConfig {
 
 const requestMissingInformation = tool({
 	description:
-			"ONLY use when the CV genuinely cannot be generated. " +
+		"ONLY use when the CV genuinely cannot be generated. " +
 		"VALID reasons (exhaustive list): email is missing, phone is missing, there are zero experience entries, zero education entries. " +
 		"INVALID reasons — DO NOT use for: skills (infer from tech stack in experience/projects), summaries (write from profile data), bullet points (rephrase what exists), descriptions (synthesize from titles/context), categorization or formatting of existing data. " +
 		"If skills.categories is empty, collect all technologies from experience[].techStack and projects[].techStack, group them into reasonable categories, and use those. Do not ask the user.",

@@ -60,7 +60,10 @@ window.addEventListener("message", (event) => {
 	pendingCompile = null;
 
 	if (data.success && data.pdfBase64) {
-		console.log("[MatchFitCV:OFF] PDF base64 received, length:", data.pdfBase64.length);
+		console.log(
+			"[MatchFitCV:OFF] PDF base64 received, length:",
+			data.pdfBase64.length,
+		);
 		sendResponse({ success: true, pdfBase64: data.pdfBase64 });
 	} else {
 		sendResponse({

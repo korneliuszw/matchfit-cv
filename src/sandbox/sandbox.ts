@@ -46,15 +46,9 @@ window.addEventListener("message", async (event) => {
 			pdfBase64.length,
 		);
 
-		window.parent.postMessage(
-			{ success: true, pdfBase64 },
-			"*",
-		);
+		window.parent.postMessage({ success: true, pdfBase64 }, "*");
 	} catch (error) {
 		console.error("[MatchFitCV:SANDBOX] Compilation error:", error);
-		window.parent.postMessage(
-			{ success: false, error: String(error) },
-			"*",
-		);
+		window.parent.postMessage({ success: false, error: String(error) }, "*");
 	}
 });

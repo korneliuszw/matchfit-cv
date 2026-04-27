@@ -32,7 +32,10 @@ chrome.runtime.onInstalled.addListener((details) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
-	console.log("[MatchFitCV:BG] Tab closed, cleaning up generation state:", tabId);
+	console.log(
+		"[MatchFitCV:BG] Tab closed, cleaning up generation state:",
+		tabId,
+	);
 	clearGenerationState(tabId).catch(() => {});
 });
 
@@ -200,7 +203,8 @@ async function handleExtractJob(
 		await setGenerationState(tabId, {
 			...state,
 			status: "error",
-			error: "No API settings found. Please configure your LLM API in the options page.",
+			error:
+				"No API settings found. Please configure your LLM API in the options page.",
 		});
 		return;
 	}
@@ -312,9 +316,7 @@ async function notifyContentScript(
 	tabId?: number,
 ): Promise<void> {
 	if (!tabId) {
-		console.warn(
-			"[MatchFitCV:BG] No tabId to notify content script",
-		);
+		console.warn("[MatchFitCV:BG] No tabId to notify content script");
 		return;
 	}
 	try {
@@ -322,9 +324,7 @@ async function notifyContentScript(
 			type: "SHOW_QUESTIONS",
 			questions,
 		});
-		console.log(
-			"[MatchFitCV:BG] Notified content script of questions",
-		);
+		console.log("[MatchFitCV:BG] Notified content script of questions");
 	} catch (error) {
 		console.warn(
 			"[MatchFitCV:BG] Failed to notify content script (tab might have closed):",
@@ -398,7 +398,10 @@ async function generateCV(
 		"[MatchFitCV:BG] LLM response received, length:",
 		response.text.length,
 	);
-	console.log("[MatchFitCV:BG] LLM response preview:", response.text.slice(0, 200));
+	console.log(
+		"[MatchFitCV:BG] LLM response preview:",
+		response.text.slice(0, 200),
+	);
 
 	const parsed = parseLLMResponse(response.text);
 	console.log("[MatchFitCV:BG] Parsed response:", {
