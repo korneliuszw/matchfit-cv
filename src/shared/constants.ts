@@ -84,6 +84,14 @@ export const DEFAULT_SITE_SELECTORS: readonly SiteSelector[] = [
     fallbackToBody: true,
     isEnabled: true,
   },
+  {
+    id: crypto.randomUUID(),
+    name: 'eRecruiter (SKK)',
+    urlPattern: '*://skk.erecruiter.pl/Offer.aspx*',
+    selector: '#offCont',
+    fallbackToBody: true,
+    isEnabled: true,
+  },
 ]
 
 export const MAX_JOB_DESCRIPTION_LENGTH = 15000
