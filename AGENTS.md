@@ -70,12 +70,15 @@ Chrome Extension (Manifest V3) that scrapes job pages and generates tailored CVs
 
 ## Build & Dev
 
-- **Package manager**: both `bun.lock` and `package-lock.json` exist; use whichever is available.
+- **Package manager**: `package-lock.json` is canonical; `bun.lock` also exists but prefer npm.
 - **Dev**: `npm run dev` starts Vite dev server.
 - **Build**: `npm run build` runs `tsc -b && vite build`. Type-check must pass first.
 - **Watch**: `npm run watch` runs `tsc -b --watch` and `vite build --watch` in parallel.
-- **Lint**: `npm run lint` runs `eslint .`.
-- **No tests** — there is no test runner, test files, or test scripts.
+- **Lint**: `npm run lint` runs `biome check`.
+- **Tests**: Playwright at `tests/`. Two projects:
+  - `npm run test:unit` (30 tests, pure functions, no browser)
+  - `npm run test:e2e` (20 tests, builds extension + loads into Chromium)
+  - `npm test` runs all 50 tests.
 
 ## Architecture
 
@@ -86,43 +89,58 @@ Built with `vite-plugin-web-extension`. Entrypoints defined in `manifest.json`:
 | Background (service worker) | `src/background/service-worker.ts` | Orchestrates LLM calls, state machine, and PDF compilation |
 | Content script | `src/content/content-script.ts` | Injected into all pages; scrapes job descriptions and injects floating buttons inside a Shadow DOM |
 | Popup | `src/popup/` | React app showing generation status spinner / questions / errors |
-| Options page | `src/options/` | React app for global profile, API settings, site selectors, and templates |
-| Offscreen document | `src/offscreen/` | Hidden page that runs Typst WASM compiler (MV3 service workers cannot run WASM) |
+| Options page | `src/options/` | React app for profile, API settings, site selectors, templates, GitHub import, backup/restore |
+| Offscreen document | `src/offscreen/` | Hidden page that creates a sandbox iframe for WASM Typst compilation; resolves fonts |
+| Sandbox (WASM) | `src/sandbox/` | CSP-isolated iframe that runs `typst-ts-web-compiler` WASM (MV3 service workers + offscreen cannot run WASM directly) |
 
-Shared code lives in `src/shared/` (types, storage helpers, API calls, prompts, templates). **Never import from popup/options into background or content scripts** — the shared folder is the only safe cross-boundary dependency.
+Shared code lives in `src/shared/` (types, storage, API, prompts, templates, constants, GitHub helpers). **Never import from popup/options into background or content scripts** — the shared folder is the only safe cross-boundary dependency.
 
 ## Key Conventions
 
 - **TypeScript strictness**: `verbatimModuleSyntax: true`, `noUnusedLocals: true`, `noUnusedParameters: true`, `erasableSyntaxOnly: true`. Use `import type { ... }` for type-only imports; unused variables will fail the build.
-- **Imports**: `allowImportingTsExtensions: true` is enabled — import with `.ts` extension (e.g., `../shared/types.ts`).
-- **Tailwind v4**: configured via `@tailwindcss/vite` plugin. Stylesheet is `src/index.css` with a single line `@import "tailwindcss";`. There is no `tailwind.config.js`.
-- **WASM**: `@myriaddreamin/typst-ts-web-compiler` is explicitly excluded from Vite’s `optimizeDeps`.
+- **Imports**: `allowImportingTsExtensions: true` — import with `.ts` extension (e.g., `../shared/types.ts`).
+- **Tailwind v4**: configured via `@tailwindcss/vite` plugin. Stylesheet is `src/index.css` with a single line `@import "tailwindcss";`. No `tailwind.config.js`.
+- **WASM**: `@myriaddreamin/typst-ts-web-compiler` excluded from Vite's `optimizeDeps`. `vite-plugin-wasm` plugin handles WASM loading.
+- **Vite build**: `modulePreload: false` (unnecessary for extension context). `vite-plugin-web-extension` configured with 4 additional HTML inputs: popup, options, offscreen, sandbox.
+- **zod validation**: LLM's `requestMissingInformation` tool uses a zod schema (`z.object`). Also validates `EXTRACT_JOB` description length (>100 chars).
+- **`crypto.randomUUID()`** used for all ID generation throughout.
+- **`readonly`** on all interface properties — immutability-by-convention.
+- **Profile picture injection**: After LLM generation, `__PROFILE_PICTURE__` placeholder is replaced by injecting `@preview/based:0.2.0` package code to decode base64 image. LLM never sees the raw image.
+- **Font system**: Templates specify `FontSource[]` (google or bundled). Offscreen document resolves fonts at compile time — Google Fonts via `google-fonts.json` + fetch, bundled from `public/fonts/`.
+- **`src/popup/components/`** is empty (created but unused). `src/content/styles.css` is vestigial (6 lines, styling is inline).
+- **`injectProfilePicture`** extracted to `src/shared/profile-picture.ts` as a pure function (no chrome API deps) for testability.
+- **`pdfjs-dist`** used in integration tests to render compiled PDFs and verify text content.
 
 ## Runtime Flow
 
 1. Content script detects a job page via configurable site selectors (`chrome.storage.local` key `matchfit_selectors`) and injects a **Generate CV** button.
 2. On click, it sends `EXTRACT_JOB` message to the service worker with URL, title, and description.
-3. Service worker fetches the user’s global profile and settings (`matchfit_profile`, `matchfit_settings`), builds a prompt, and calls the LLM via `ai` SDK (OpenAI-compatible).
+3. Service worker fetches the user's global profile and settings (`matchfit_profile`, `matchfit_settings`), builds a prompt, and calls the LLM via Vercel AI SDK `generateText()` (OpenAI-compatible provider) with a `requestMissingInformation` tool (zod schema).
 4. LLM returns either:
-   - `questions` JSON → popup shows a questionnaire; answers are sent back via `ANSWER_QUESTIONS` message.
-   - Typst source inside ` ```typ ` fence → worker sets state to `compiling`.
-5. Service worker opens an **offscreen document** (`src/offscreen/index.html`), sends it a `COMPILE` message with the Typst source.
-6. Offscreen document compiles to PDF using `$typst.pdf()` and returns a blob URL; worker fetches the blob and triggers a download via `chrome.downloads`.
+   - Tool call with `questions` → content script shows a question modal; answers sent back via `ANSWER_QUESTIONS`, LLM called again with answers injected into prompt.
+   - Typst source inside ` ```typ ` fence (or raw Typst heuristics `#show`/`#import`) → worker sets state to `compiling`, replaces `__PROFILE_PICTURE__` placeholder with base64 image via `@preview/based:0.2.0`.
+5. Service worker opens an **offscreen document** (`src/offscreen/index.html`) or reuses an existing one. Sends a `COMPILE` message with Typst source and font sources.
+6. Offscreen document resolves fonts (Google Fonts via `google-fonts.json` fetch / bundled `public/fonts/`), then forwards Typst source + font buffers to a hidden **sandbox iframe** (`src/sandbox/index.html`).
+7. Sandbox iframe runs `$typst.pdf()` using the WASM compiler, returns base64 PDF via `postMessage` to offscreen, which relays back to the service worker.
+8. Service worker converts base64 to a data URL and triggers download via `chrome.downloads.download()`.
 
 ## Storage Keys
 
 | Key | Purpose |
 |---|---|
-| `matchfit_profile` | Global user profile (JSON) |
-| `matchfit_settings` | API URL, key, model, selected template |
-| `matchfit_generation` | Current generation state machine |
-| `matchfit_selectors` | Array of site selectors for job scraping |
-| `matchfit_custom_templates` | User-defined Typst templates |
+| `matchfit_profile` | Global user profile (JSON) with personal, experience, projects, education, skills, scraped data |
+| `matchfit_settings` | API URL, key, model, selected template, GitHub token |
+| `matchfit_generations` | Per-tab generation state machine (idle → analyzing → waiting-for-answers → generating → compiling → done/error) |
+| `matchfit_selectors` | Array of site selectors for job scraping (auto-merged with defaults on read) |
+| `matchfit_custom_templates` | User-defined Typst templates (uploaded as `.typ` files) |
 
 ## Gotchas
 
-- **Offscreen document is mandatory for WASM**: The service worker cannot load `typst-ts-web-compiler` WASM directly; it must create an offscreen document and message it.
+- **WASM isolation chain**: Service Worker → Offscreen Document → Sandbox iframe. This triple-hop is mandatory: MV3 service workers cannot load WASM, and the offscreen document's CSP doesn't allow `'wasm-unsafe-eval'` — only the sandbox page gets the relaxed CSP.
+- **Offscreen document is mandatory**: The service worker creates an offscreen document (reason: `WORKERS`) to host the sandbox iframe and resolve fonts. A new one is created per compilation and closed after.
 - **Button injection uses Shadow DOM**: The content script attaches buttons to a shadow root under `#matchfit-cv-host` to avoid style leakage.
 - **LinkedIn import**: On `linkedin.com/in/*` pages, the content script injects an **Import to MatchFitCV** button that scrapes the profile and sends `LINKEDIN_IMPORT` to the background.
-- **No preview command works as a real extension**: `npm run preview` only previews the Vite build output; to test the extension, load `dist/` as an unpacked extension in Chrome.
-- **LLM response parsing**: The API layer expects either a fenced ` ```typ ` code block or a JSON object with a `questions` array. Raw Typst heuristics (`#show`, `#import`) are accepted as a fallback.
+- **No preview command works as a real extension**: `npm run preview` only previews the Vite build output; to test, load `dist/` as an unpacked extension in Chrome.
+- **LLM response parsing**: The API layer expects either a fenced ` ```typ ` code block or raw Typst heuristics (`#show`, `#import`). The `requestMissingInformation` tool (zod-validated) is the only mechanism for question fallback — JSON-based fallback parsing is no longer used.
+- **Font artifacts**: `google-fonts.json` (46K lines, ~7MB) is copied to `public/` for runtime access. `public/fonts/` has 17 bundled font files (Source Sans 3 + Font Awesome 7). WASM binary `typst_ts_web_compiler_bg.wasm` is also in `public/`.
+- **Profile picture**: Stored as base64 data URL (<500KB enforced in options UI). The LLM never sees the image — only the `__PROFILE_PICTURE__` placeholder. Replacement happens in the background worker after LLM generation.
