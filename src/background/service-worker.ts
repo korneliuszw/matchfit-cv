@@ -10,6 +10,7 @@ import {
 	setProfile,
 } from "../shared/storage.ts";
 import { findTemplateById } from "../shared/templates.ts";
+import { injectProfilePicture } from "../shared/profile-picture.ts";
 import type {
 	ExtensionSettings,
 	FontSource,
@@ -427,52 +428,6 @@ async function handleLinkedInImport(data: LinkedinData): Promise<void> {
 
 	await setProfile(updatedProfile);
 	console.log("[MatchFitCV:BG] LinkedIn data saved to profile");
-}
-
-function injectProfilePicture(
-	typstSource: string,
-	profilePicture?: string,
-): string {
-	if (!profilePicture) {
-		return typstSource.replace(/__PROFILE_PICTURE__/g, "none");
-	}
-
-	// Parse data URL: data:image/<format>;base64,<payload>
-	const match = profilePicture.match(/^data:image\/([^;]+);base64,(.+)$/);
-	if (!match) {
-		console.warn(
-			"[MatchFitCV:BG] Invalid profile picture data URL format, falling back to none",
-		);
-		return typstSource.replace(/__PROFILE_PICTURE__/g, "none");
-	}
-
-	let format = match[1];
-	if (format === "svg+xml") {
-		format = "svg";
-	}
-	if (format === "jpeg") {
-		format = "jpg";
-	}
-	const base64Payload = match[2];
-
-	// Insert the based import and variable definitions after the last #import line
-	const lines = typstSource.split("\n");
-	let insertIndex = 0;
-	for (let i = 0; i < lines.length; i++) {
-		if (lines[i].trim().startsWith("#import")) {
-			insertIndex = i + 1;
-		}
-	}
-	lines.splice(
-		insertIndex,
-		0,
-		"",
-		`#import "@preview/based:0.2.0": base64`,
-		`#let pfp-bytes = base64.decode("${base64Payload}")`,
-		`#let pfp-image = image(pfp-bytes, format: "${format}")`,
-	);
-
-	return lines.join("\n").replace(/__PROFILE_PICTURE__/g, "pfp-image");
 }
 
 async function compileAndDownload(
