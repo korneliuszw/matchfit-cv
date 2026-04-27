@@ -1,7 +1,9 @@
 import { callLLM, parseLLMResponse } from "../shared/api.ts";
 import { buildGenerationPrompt } from "../shared/prompts.ts";
 import {
+	clearGenerationState,
 	getCustomTemplates,
+	getGenerationState,
 	getProfile,
 	getSettings,
 	setGenerationState,
@@ -28,6 +30,11 @@ chrome.runtime.onInstalled.addListener((details) => {
 	});
 });
 
+chrome.tabs.onRemoved.addListener((tabId) => {
+	console.log("[MatchFitCV:BG] Tab closed, cleaning up generation state:", tabId);
+	clearGenerationState(tabId).catch(() => {});
+});
+
 interface ExtractJobMessage {
 	type: "EXTRACT_JOB";
 	url: string;
@@ -38,6 +45,7 @@ interface ExtractJobMessage {
 interface AnswerQuestionsMessage {
 	type: "ANSWER_QUESTIONS";
 	answers: Record<string, string>;
+	tabId?: number;
 }
 
 interface LinkedInImportMessage {
@@ -73,10 +81,10 @@ chrome.runtime.onMessage.addListener(
 				descLength: message.description.length,
 				description: message.description,
 			});
-			handleExtractJob(message)
+			handleExtractJob(message, sender)
 				.then(() => {
 					console.log("[MatchFitCV:BG] EXTRACT_JOB handled successfully");
-					sendResponse({ success: true });
+					sendResponse({ success: true, tabId: sender.tab?.id });
 				})
 				.catch((error) => {
 					console.error("[MatchFitCV:BG] EXTRACT_JOB failed", error);
@@ -86,10 +94,17 @@ chrome.runtime.onMessage.addListener(
 		}
 
 		if (message.type === "ANSWER_QUESTIONS") {
+			const tabId = message.tabId ?? sender.tab?.id;
 			console.log("[MatchFitCV:BG] Handling ANSWER_QUESTIONS", {
 				answerCount: Object.keys(message.answers).length,
+				tabId,
 			});
-			handleAnswerQuestions(message.answers)
+			if (tabId === undefined) {
+				console.error("[MatchFitCV:BG] ANSWER_QUESTIONS missing tabId");
+				sendResponse({ success: false, error: "No tabId" });
+				return false;
+			}
+			handleAnswerQuestions(message.answers, tabId)
 				.then(() => {
 					console.log("[MatchFitCV:BG] ANSWER_QUESTIONS handled successfully");
 					sendResponse({ success: true });
@@ -123,19 +138,29 @@ chrome.runtime.onMessage.addListener(
 	},
 );
 
-async function handleExtractJob(message: ExtractJobMessage): Promise<void> {
+async function handleExtractJob(
+	message: ExtractJobMessage,
+	sender: chrome.runtime.MessageSender,
+): Promise<void> {
 	console.log("[MatchFitCV:BG] handleExtractJob start");
 
+	const tabId = sender.tab?.id;
 	const state: GenerationState = {
 		status: "analyzing",
 		jobUrl: message.url,
 		jobTitle: message.title,
 		jobDescription: message.description,
+		tabId,
 		timestamp: Date.now(),
 	};
 
+	if (!tabId) {
+		console.warn("[MatchFitCV:BG] No tabId available, cannot track generation");
+		return;
+	}
+
 	console.log("[MatchFitCV:BG] Setting generation state to analyzing");
-	await setGenerationState(state);
+	await setGenerationState(tabId, state);
 
 	console.log("[MatchFitCV:BG] Loading profile and settings...");
 	const profile = await getProfile();
@@ -149,7 +174,7 @@ async function handleExtractJob(message: ExtractJobMessage): Promise<void> {
 
 	if (!profile) {
 		console.error("[MatchFitCV:BG] No profile found");
-		await setGenerationState({
+		await setGenerationState(tabId, {
 			...state,
 			status: "error",
 			error:
@@ -160,7 +185,7 @@ async function handleExtractJob(message: ExtractJobMessage): Promise<void> {
 
 	if (!settings || !settings.apiKey) {
 		console.error("[MatchFitCV:BG] No API settings found");
-		await setGenerationState({
+		await setGenerationState(tabId, {
 			...state,
 			status: "error",
 			error:
@@ -169,48 +194,46 @@ async function handleExtractJob(message: ExtractJobMessage): Promise<void> {
 		return;
 	}
 
+	if (!settings || !settings.apiKey) {
+		console.error("[MatchFitCV:BG] No API settings found");
+		await setGenerationState(tabId, {
+			...state,
+			status: "error",
+			error: "No API settings found. Please configure your LLM API in the options page.",
+		});
+		return;
+	}
+
 	try {
 		console.log("[MatchFitCV:BG] Starting CV generation...");
 		const result = await generateCV(profile, settings, message.description);
-		console.log("[MatchFitCV:BG] generateCV result:", {
-			hasTypst: !!result.typst,
-			hasQuestions: !!result.questions,
-			questionsCount: result.questions?.length,
-			fontsCount: result.fonts?.length,
-		});
 
 		if (result.questions) {
-			console.log(
-				"[MatchFitCV:BG] LLM returned questions, setting waiting-for-answers state",
-			);
-			await setGenerationState({
+			console.log("[MatchFitCV:BG] LLM returned questions");
+			await setGenerationState(tabId, {
 				...state,
 				status: "waiting-for-answers",
 				missingInfoQuestions: result.questions,
 			});
+			await notifyContentScript(result.questions, tabId);
 			return;
 		}
 
 		if (result.typst) {
-			console.log(
-				"[MatchFitCV:BG] LLM returned typst, setting compiling state. Typst length:",
-				result.typst.length,
-			);
-			await setGenerationState({
+			console.log("[MatchFitCV:BG] LLM returned typst");
+			await setGenerationState(tabId, {
 				...state,
 				status: "compiling",
 				generatedTypst: result.typst,
 			});
 
-			console.log("[MatchFitCV:BG] Starting compileAndDownload...");
-			await compileAndDownload(result.typst, result.fonts);
-			console.log("[MatchFitCV:BG] compileAndDownload completed");
+			await compileAndDownload(result.typst, result.fonts, tabId);
 		} else {
 			throw new Error("LLM returned neither typst nor questions");
 		}
 	} catch (error) {
 		console.error("[MatchFitCV:BG] handleExtractJob error:", error);
-		await setGenerationState({
+		await setGenerationState(tabId, {
 			...state,
 			status: "error",
 			error: String(error),
@@ -220,11 +243,15 @@ async function handleExtractJob(message: ExtractJobMessage): Promise<void> {
 
 async function handleAnswerQuestions(
 	answers: Record<string, string>,
+	tabId?: number,
 ): Promise<void> {
 	console.log("[MatchFitCV:BG] handleAnswerQuestions start");
 
-	const state = await getGenerationStateFromStorage();
-	console.log("[MatchFitCV:BG] Current state from storage:", state?.status);
+	if (!tabId) {
+		throw new Error("No tabId available for answer questions");
+	}
+
+	const state = await getGenerationState(tabId);
 
 	if (!state || state.status !== "waiting-for-answers") {
 		throw new Error("No pending questions found");
@@ -237,7 +264,7 @@ async function handleAnswerQuestions(
 	};
 
 	console.log("[MatchFitCV:BG] Setting state to generating");
-	await setGenerationState(updatedState);
+	await setGenerationState(tabId, updatedState);
 
 	const profile = await getProfile();
 	const settings = await getSettings();
@@ -253,39 +280,56 @@ async function handleAnswerQuestions(
 		state.jobDescription,
 		answers,
 	);
-	console.log("[MatchFitCV:BG] Re-generation result:", {
-		hasTypst: !!result.typst,
-		hasQuestions: !!result.questions,
-	});
 
 	if (result.questions) {
-		await setGenerationState({
+		await setGenerationState(tabId, {
 			...updatedState,
 			status: "waiting-for-answers",
 			missingInfoQuestions: result.questions,
 		});
+		await notifyContentScript(result.questions, tabId);
 		return;
 	}
 
 	if (result.typst) {
-		await setGenerationState({
+		chrome.tabs
+			.sendMessage(tabId, { type: "CLOSE_QUESTIONS_MODAL" })
+			.catch(() => {});
+
+		await setGenerationState(tabId, {
 			...updatedState,
 			status: "compiling",
 			generatedTypst: result.typst,
 		});
 
-		await compileAndDownload(result.typst, result.fonts);
+		await compileAndDownload(result.typst, result.fonts, tabId);
 	}
 }
 
-async function getGenerationStateFromStorage(): Promise<
-	GenerationState | undefined
-> {
-	return new Promise((resolve) => {
-		chrome.storage.local.get("matchfit_generation", (result) => {
-			resolve(result.matchfit_generation as GenerationState | undefined);
+async function notifyContentScript(
+	questions: readonly Question[],
+	tabId?: number,
+): Promise<void> {
+	if (!tabId) {
+		console.warn(
+			"[MatchFitCV:BG] No tabId to notify content script",
+		);
+		return;
+	}
+	try {
+		await chrome.tabs.sendMessage(tabId, {
+			type: "SHOW_QUESTIONS",
+			questions,
 		});
-	});
+		console.log(
+			"[MatchFitCV:BG] Notified content script of questions",
+		);
+	} catch (error) {
+		console.warn(
+			"[MatchFitCV:BG] Failed to notify content script (tab might have closed):",
+			error,
+		);
+	}
 }
 
 async function generateCV(
@@ -433,39 +477,22 @@ function injectProfilePicture(
 
 async function compileAndDownload(
 	typstSource: string,
-	fonts?: readonly FontSource[],
+	fonts: readonly FontSource[] | undefined,
+	tabId: number,
 ): Promise<void> {
-	console.log(
-		"[MatchFitCV:BG] compileAndDownload start, typst length:",
-		typstSource.length,
-		"fonts:",
-		fonts?.length ?? 0,
-	);
 	try {
-		console.log("[MatchFitCV:BG] Calling compileTypstInOffscreen...");
 		const pdfBase64 = await compileTypstInOffscreen(typstSource, fonts);
-		console.log(
-			"[MatchFitCV:BG] PDF compiled, base64 length:",
-			pdfBase64.length,
-		);
+		await downloadPdf(pdfBase64, tabId);
 
-		console.log("[MatchFitCV:BG] Starting download...");
-		await downloadPdf(pdfBase64);
-		console.log("[MatchFitCV:BG] Download initiated");
-
-		const state = await getGenerationStateFromStorage();
+		const state = await getGenerationState(tabId);
 		if (state) {
-			console.log("[MatchFitCV:BG] Setting state to done");
-			await setGenerationState({
-				...state,
-				status: "done",
-			});
+			await setGenerationState(tabId, { ...state, status: "done" });
 		}
 	} catch (error) {
 		console.error("[MatchFitCV:BG] compileAndDownload error:", error);
-		const state = await getGenerationStateFromStorage();
+		const state = await getGenerationState(tabId);
 		if (state) {
-			await setGenerationState({
+			await setGenerationState(tabId, {
 				...state,
 				status: "error",
 				error: `PDF compilation failed: ${String(error)}`,
@@ -474,34 +501,30 @@ async function compileAndDownload(
 	}
 }
 
-let compilationInProgress = false;
+let compilationPromise: Promise<string> | null = null;
 
 async function compileTypstInOffscreen(
 	typstSource: string,
 	fonts?: readonly FontSource[],
 ): Promise<string> {
-	console.log(
-		"[MatchFitCV:BG] compileTypstInOffscreen start, inProgress:",
-		compilationInProgress,
-		"fonts:",
-		fonts?.length ?? 0,
-	);
-	if (compilationInProgress) {
-		throw new Error("Another compilation is already in progress. Please wait.");
+	if (compilationPromise) {
+		await compilationPromise;
 	}
 
-	compilationInProgress = true;
+	compilationPromise = (async () => {
+		try {
+			const result = await runCompilation(typstSource, fonts);
+			console.log("[MatchFitCV:BG] runCompilation returned successfully");
+			return result;
+		} finally {
+			console.log("[MatchFitCV:BG] Closing offscreen document...");
+			await closeOffscreenDocument();
+			console.log("[MatchFitCV:BG] Offscreen document closed");
+			compilationPromise = null;
+		}
+	})();
 
-	try {
-		const result = await runCompilation(typstSource, fonts);
-		console.log("[MatchFitCV:BG] runCompilation returned successfully");
-		return result;
-	} finally {
-		compilationInProgress = false;
-		console.log("[MatchFitCV:BG] Closing offscreen document...");
-		await closeOffscreenDocument();
-		console.log("[MatchFitCV:BG] Offscreen document closed");
-	}
+	return compilationPromise;
 }
 
 async function runCompilation(
@@ -581,14 +604,25 @@ async function closeOffscreenDocument(): Promise<void> {
 	}
 }
 
-async function downloadPdf(pdfBase64: string): Promise<void> {
+async function downloadPdf(pdfBase64: string, tabId: number): Promise<void> {
 	const url = `data:application/pdf;base64,${pdfBase64}`;
+
+	const state = await getGenerationState(tabId);
+	const jobTitle = state?.jobTitle ?? "CV";
+	const safeTitle = jobTitle
+		.replace(/[^a-zA-Z0-9\s_-]/g, "")
+		.trim()
+		.replace(/\s+/g, "_")
+		.slice(0, 60)
+		.replace(/_+$/, "");
+	const date = new Date().toISOString().split("T")[0];
+	const filename = `${safeTitle}_MatchFitCV_${date}.pdf`;
 
 	await chrome.downloads.download({
 		url,
-		filename: `MatchFitCV_${new Date().toISOString().split("T")[0]}.pdf`,
+		filename,
 		saveAs: true,
 	});
 
-	console.log("[MatchFitCV:BG] PDF download triggered");
+	console.log("[MatchFitCV:BG] PDF download triggered:", filename);
 }

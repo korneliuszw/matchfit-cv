@@ -7,11 +7,13 @@ import type {
 } from './types.ts'
 import { DEFAULT_SITE_SELECTORS } from './constants.ts'
 
+export type GenerationsMap = Record<number, GenerationState>
+
 const STORAGE_KEYS = {
   profile: 'matchfit_profile',
   settings: 'matchfit_settings',
   selectors: 'matchfit_selectors',
-  generation: 'matchfit_generation',
+  generations: 'matchfit_generations',
   customTemplates: 'matchfit_custom_templates',
 } as const
 
@@ -19,7 +21,7 @@ interface StorageData {
   [STORAGE_KEYS.profile]?: GlobalProfile
   [STORAGE_KEYS.settings]?: ExtensionSettings
   [STORAGE_KEYS.selectors]?: SiteSelector[]
-  [STORAGE_KEYS.generation]?: GenerationState
+  [STORAGE_KEYS.generations]?: GenerationsMap
   [STORAGE_KEYS.customTemplates]?: Template[]
 }
 
@@ -77,20 +79,29 @@ export async function setSiteSelectors(
   return writeStorage(STORAGE_KEYS.selectors, selectors)
 }
 
-export async function getGenerationState(): Promise<GenerationState | undefined> {
-  return readStorage(STORAGE_KEYS.generation)
+export async function getGenerationState(tabId: number): Promise<GenerationState | undefined> {
+  const map = await readStorage(STORAGE_KEYS.generations)
+  return map?.[tabId]
 }
 
-export async function setGenerationState(
-  state: GenerationState,
-): Promise<void> {
-  return writeStorage(STORAGE_KEYS.generation, state)
+export async function setGenerationState(tabId: number, state: GenerationState): Promise<void> {
+  const map = (await readStorage(STORAGE_KEYS.generations)) ?? {}
+  map[tabId] = state
+  return writeStorage(STORAGE_KEYS.generations, map)
 }
 
-export async function clearGenerationState(): Promise<void> {
-  console.log('[MatchFitCV:STORAGE] clearGenerationState')
-  await chrome.storage.local.remove(STORAGE_KEYS.generation)
-  console.log('[MatchFitCV:STORAGE] clearGenerationState done')
+export async function clearGenerationState(tabId: number): Promise<void> {
+  console.log('[MatchFitCV:STORAGE] clearGenerationState:', tabId)
+  const map = (await readStorage(STORAGE_KEYS.generations)) ?? {}
+  delete map[tabId]
+  await writeStorage(STORAGE_KEYS.generations, map)
+  console.log('[MatchFitCV:STORAGE] clearGenerationState done:', tabId)
+}
+
+export async function clearAllGenerationStates(): Promise<void> {
+  console.log('[MatchFitCV:STORAGE] clearAllGenerationStates')
+  await writeStorage(STORAGE_KEYS.generations, {})
+  console.log('[MatchFitCV:STORAGE] clearAllGenerationStates done')
 }
 
 export async function getCustomTemplates(): Promise<Template[] | undefined> {

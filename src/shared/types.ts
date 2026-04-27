@@ -130,6 +130,7 @@ export interface GenerationState {
   readonly jobUrl: string
   readonly jobTitle?: string
   readonly jobDescription: string
+  readonly tabId?: number
   readonly missingInfoQuestions?: readonly Question[]
   readonly answers?: Readonly<Record<string, string>>
   readonly generatedTypst?: string

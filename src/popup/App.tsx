@@ -1,59 +1,33 @@
-import { useState, useEffect } from 'react'
-import type { GenerationState, Question } from '../shared/types.ts'
+import { useState, useEffect, useRef } from 'react'
+import type { GenerationState } from '../shared/types.ts'
 import { getGenerationState, clearGenerationState } from '../shared/storage.ts'
+import type { GenerationsMap } from '../shared/storage.ts'
 
 export function App() {
   const [state, setState] = useState<GenerationState | undefined>()
-  const [answers, setAnswers] = useState<Record<string, string>>({})
-
-  console.log('[MatchFitCV:POPUP] App render, current state:', state?.status ?? 'none')
+  const tabIdRef = useRef<number | undefined>(undefined)
 
   useEffect(() => {
-    console.log('[MatchFitCV:POPUP] useEffect mount - fetching generation state')
-    getGenerationState().then((s) => {
-      console.log('[MatchFitCV:POPUP] Initial state loaded:', s?.status ?? 'none')
-      setState(s)
+    chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
+      tabIdRef.current = tab?.id
+      if (tab?.id) getGenerationState(tab.id).then((s) => setState(s))
     })
 
     function handleStorageChange(changes: Record<string, chrome.storage.StorageChange>): void {
-      console.log('[MatchFitCV:POPUP] Storage change detected, keys:', Object.keys(changes))
-      if (changes.matchfit_generation) {
-        const newValue = changes.matchfit_generation.newValue as GenerationState | undefined
-        console.log('[MatchFitCV:POPUP] Generation state changed:', newValue?.status ?? 'cleared')
-        setState(newValue)
+      if (changes.matchfit_generations && tabIdRef.current) {
+        const map = changes.matchfit_generations.newValue as GenerationsMap | undefined
+        setState(map?.[tabIdRef.current])
       }
     }
 
     chrome.storage.onChanged.addListener(handleStorageChange)
-    return () => {
-      console.log('[MatchFitCV:POPUP] useEffect cleanup')
-      chrome.storage.onChanged.removeListener(handleStorageChange)
-    }
+    return () => chrome.storage.onChanged.removeListener(handleStorageChange)
   }, [])
 
-  function handleAnswerSubmit(questionId: string, value: string): void {
-    console.log('[MatchFitCV:POPUP] Answer updated for question:', questionId)
-    setAnswers((prev) => ({ ...prev, [questionId]: value }))
-  }
-
-  async function submitAnswers(): Promise<void> {
-    console.log('[MatchFitCV:POPUP] Submitting answers:', answers)
-    try {
-      const response = await chrome.runtime.sendMessage({
-        type: 'ANSWER_QUESTIONS',
-        answers,
-      })
-      console.log('[MatchFitCV:POPUP] ANSWER_QUESTIONS response:', response)
-      setAnswers({})
-    } catch (error) {
-      console.error('[MatchFitCV:POPUP] Failed to submit answers:', error)
-      alert(`Failed to submit answers: ${String(error)}`)
-    }
-  }
-
   async function dismiss(): Promise<void> {
-    console.log('[MatchFitCV:POPUP] Dismissing state')
-    await clearGenerationState()
+    if (tabIdRef.current) {
+      await clearGenerationState(tabIdRef.current)
+    }
     setState(undefined)
   }
 
@@ -134,35 +108,13 @@ export function App() {
     )
   }
 
-  if (state.status === 'waiting-for-answers' && state.missingInfoQuestions) {
+  if (state.status === 'waiting-for-answers') {
     return (
-      <div className="w-96 p-4 max-h-96 overflow-y-auto">
-        <h2 className="text-sm font-bold text-gray-900 mb-3">More information needed</h2>
-        <p className="text-xs text-gray-600 mb-4">
-          Please answer these questions to help generate a better CV.
+      <div className="w-80 p-4">
+        <div className="text-amber-600 font-medium">Questions pending</div>
+        <p className="text-sm text-gray-600 mt-1">
+          Check the job page for a question form.
         </p>
-
-        {state.missingInfoQuestions.map((question: Question) => (
-          <div key={question.id} className="mb-4">
-            <label className="block text-xs font-medium text-gray-700 mb-1">
-              {question.question}
-            </label>
-            <p className="text-xs text-gray-500 mb-1">{question.context}</p>
-            <input
-              type="text"
-              value={answers[question.id] ?? ''}
-              onChange={(e) => handleAnswerSubmit(question.id, e.target.value)}
-              className="block w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm"
-            />
-          </div>
-        ))}
-
-        <button
-          onClick={submitAnswers}
-          className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-        >
-          Submit Answers
-        </button>
       </div>
     )
   }

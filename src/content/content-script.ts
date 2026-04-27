@@ -1,4 +1,4 @@
-import type { SiteSelector } from '../shared/types.ts'
+import type { Question, SiteSelector } from '../shared/types.ts'
 import { getSiteSelectors } from '../shared/storage.ts'
 
 const GENERATE_BUTTON_ID = 'matchfit-cv-generate-btn'
@@ -8,8 +8,27 @@ const LINKEDIN_PROFILE_PATTERN = /linkedin\.com\/in\//
 
 let lastUrl = ''
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
+let ourTabId: number | undefined
+let generateButtonEl: HTMLButtonElement | null = null
+let spinnerStylesAdded = false
 
 console.log('[MatchFitCV:CS] Content script loaded', { url: window.location.href })
+
+chrome.runtime.onMessage.addListener((message) => {
+  if (message.type === 'SHOW_QUESTIONS') {
+    showQuestionsModal(message.questions)
+  }
+  if (message.type === 'CLOSE_QUESTIONS_MODAL') {
+    removeQuestionsModal()
+  }
+})
+
+chrome.storage.onChanged.addListener((changes) => {
+  if (changes.matchfit_generations && ourTabId !== undefined) {
+    const map = changes.matchfit_generations.newValue as Record<number, unknown> | undefined
+    updateGenerateButtonFromState(map?.[ourTabId] as { status?: string } | undefined)
+  }
+})
 
 function globToRegex(pattern: string): RegExp {
   const escaped = pattern
@@ -81,7 +100,7 @@ function injectButton(params: {
     font-weight: 600;
     cursor: pointer;
     box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-    transition: filter 0.2s;
+    transition: filter 0.2s, opacity 0.2s;
   `
   button.onmouseenter = () => { button.style.filter = 'brightness(0.9)' }
   button.onmouseleave = () => { button.style.filter = 'brightness(1)' }
@@ -89,6 +108,10 @@ function injectButton(params: {
 
   shadow.appendChild(button)
   console.log('[MatchFitCV:CS] Injected button:', params.id)
+
+  if (params.id === GENERATE_BUTTON_ID) {
+    generateButtonEl = button
+  }
 }
 
 function removeButton(id: string): void {
@@ -267,6 +290,8 @@ async function handleGenerateClick(selectors: readonly SiteSelector[]): Promise<
     return
   }
 
+  setGenerateButtonLoading(true)
+
   const truncated = truncateText(description, 15000)
   console.log('[MatchFitCV:CS] Sending EXTRACT_JOB message, desc length:', truncated.length)
 
@@ -276,10 +301,14 @@ async function handleGenerateClick(selectors: readonly SiteSelector[]): Promise<
       url,
       title: document.title,
       description: truncated,
-    })
+    }) as { success: boolean; tabId?: number; error?: string }
     console.log('[MatchFitCV:CS] EXTRACT_JOB response:', response)
+    if (response.success && response.tabId) {
+      ourTabId = response.tabId
+    }
   } catch (error) {
     console.error('[MatchFitCV:CS] Failed to start generation:', error)
+    setGenerateButtonLoading(false)
     alert(`Failed to start generation: ${String(error)}`)
   }
 }
@@ -354,6 +383,54 @@ async function updatePage(): Promise<void> {
   }
 }
 
+function ensureSpinnerStyles(): void {
+  if (spinnerStylesAdded) return
+  const shadow = document.getElementById(SHADOW_HOST_ID)?.shadowRoot
+  if (!shadow) return
+  const style = document.createElement('style')
+  style.textContent = `
+    @keyframes mf-cv-spin { to { transform: rotate(360deg); } }
+    .mf-cv-spinner {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: #ffffff;
+      border-radius: 50%;
+      animation: mf-cv-spin 0.6s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+  `
+  shadow.appendChild(style)
+  spinnerStylesAdded = true
+}
+
+function setGenerateButtonLoading(loading: boolean): void {
+  if (!generateButtonEl) return
+  if (loading) {
+    ensureSpinnerStyles()
+    generateButtonEl.disabled = true
+    generateButtonEl.innerHTML = '<span class="mf-cv-spinner"></span>Generating...'
+    generateButtonEl.style.cursor = 'not-allowed'
+    generateButtonEl.style.opacity = '0.8'
+  } else {
+    generateButtonEl.disabled = false
+    generateButtonEl.textContent = 'Generate CV'
+    generateButtonEl.style.cursor = 'pointer'
+    generateButtonEl.style.opacity = '1'
+  }
+}
+
+function updateGenerateButtonFromState(state: { status?: string } | undefined): void {
+  if (!generateButtonEl) return
+  if (!state || state.status === 'done' || state.status === 'error') {
+    setGenerateButtonLoading(false)
+  } else {
+    setGenerateButtonLoading(true)
+  }
+}
+
 function scheduleUpdate(): void {
   if (debounceTimer) {
     clearTimeout(debounceTimer)
@@ -361,6 +438,222 @@ function scheduleUpdate(): void {
   debounceTimer = setTimeout(() => {
     void updatePage()
   }, 500)
+}
+
+let originalTitle = ''
+let titleFlashInterval: ReturnType<typeof setInterval> | null = null
+
+function startTitleFlash(): void {
+  originalTitle = document.title
+  if (titleFlashInterval) return
+  let showAlert = false
+  titleFlashInterval = setInterval(() => {
+    showAlert = !showAlert
+    document.title = showAlert ? '❕ Questions pending · MatchFitCV' : originalTitle
+  }, 1500)
+}
+
+function stopTitleFlash(): void {
+  if (titleFlashInterval) {
+    clearInterval(titleFlashInterval)
+    titleFlashInterval = null
+  }
+  if (originalTitle) {
+    document.title = originalTitle
+    originalTitle = ''
+  }
+}
+
+function removeQuestionsModal(): void {
+  const existing = document.getElementById('matchfit-cv-modal-overlay')
+  if (existing) existing.remove()
+  stopTitleFlash()
+}
+
+function showQuestionsModal(questions: readonly Question[]): void {
+  removeQuestionsModal()
+
+  const overlay = document.createElement('div')
+  overlay.id = 'matchfit-cv-modal-overlay'
+  overlay.style.cssText = `
+    position: fixed;
+    inset: 0;
+    z-index: 2147483647;
+    background: rgba(0,0,0,0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  `
+
+  const modal = document.createElement('div')
+  modal.style.cssText = `
+    background: #ffffff;
+    border-radius: 12px;
+    max-width: 520px;
+    width: 90%;
+    max-height: 80vh;
+    overflow-y: auto;
+    padding: 28px;
+    box-shadow: 0 24px 80px rgba(0,0,0,0.35);
+    position: relative;
+  `
+
+  const header = document.createElement('div')
+  header.style.cssText = `
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 8px;
+  `
+
+  const titleEl = document.createElement('h2')
+  titleEl.textContent = 'More information needed'
+  titleEl.style.cssText = `
+    font-size: 17px;
+    font-weight: 700;
+    color: #111827;
+    margin: 0;
+  `
+
+  const closeBtn = document.createElement('button')
+  closeBtn.innerHTML = '&times;'
+  closeBtn.setAttribute('aria-label', 'Close')
+  closeBtn.style.cssText = `
+    background: none;
+    border: none;
+    font-size: 22px;
+    color: #9ca3af;
+    cursor: pointer;
+    padding: 0 0 0 8px;
+    line-height: 1;
+  `
+  closeBtn.onclick = removeQuestionsModal
+
+  header.appendChild(titleEl)
+  header.appendChild(closeBtn)
+  modal.appendChild(header)
+
+  const subtitle = document.createElement('p')
+  subtitle.textContent = 'Please answer these questions to help generate a better CV.'
+  subtitle.style.cssText = `
+    font-size: 13px;
+    color: #6b7280;
+    margin: 0 0 20px 0;
+    line-height: 1.4;
+  `
+  modal.appendChild(subtitle)
+
+  const form = document.createElement('form')
+  form.style.cssText = 'margin: 0;'
+
+  const inputs: Record<string, HTMLInputElement> = {}
+
+  for (const q of questions) {
+    const group = document.createElement('div')
+    group.style.cssText = 'margin-bottom: 18px;'
+
+    const label = document.createElement('label')
+    label.textContent = q.question
+    label.style.cssText = `
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: #374151;
+      margin-bottom: 2px;
+    `
+
+    const context = document.createElement('p')
+    context.textContent = q.context
+    context.style.cssText = `
+      font-size: 12px;
+      color: #9ca3af;
+      margin: 0 0 8px 0;
+      line-height: 1.4;
+    `
+
+    const input = document.createElement('input')
+    input.type = 'text'
+    input.placeholder = 'Type your answer...'
+    input.style.cssText = `
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      font-size: 14px;
+      font-family: inherit;
+      box-sizing: border-box;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    `
+    input.onfocus = () => {
+      input.style.borderColor = '#2563eb'
+      input.style.boxShadow = '0 0 0 3px rgba(37,99,235,0.15)'
+    }
+    input.onblur = () => {
+      input.style.borderColor = '#d1d5db'
+      input.style.boxShadow = 'none'
+    }
+
+    inputs[q.id] = input
+
+    group.appendChild(label)
+    group.appendChild(context)
+    group.appendChild(input)
+    form.appendChild(group)
+  }
+
+  const submitBtn = document.createElement('button')
+  submitBtn.type = 'submit'
+  submitBtn.textContent = 'Submit Answers'
+  submitBtn.style.cssText = `
+    width: 100%;
+    padding: 11px 16px;
+    background: #2563eb;
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    margin-top: 4px;
+    transition: background 0.15s;
+  `
+  submitBtn.onmouseenter = () => { submitBtn.style.background = '#1d4ed8' }
+  submitBtn.onmouseleave = () => { submitBtn.style.background = '#2563eb' }
+
+  form.appendChild(submitBtn)
+
+  form.onsubmit = async (e) => {
+    e.preventDefault()
+
+    const answers: Record<string, string> = {}
+    for (const [id, input] of Object.entries(inputs)) {
+      answers[id] = input.value
+    }
+
+    removeQuestionsModal()
+
+    try {
+      const response = await chrome.runtime.sendMessage({
+        type: 'ANSWER_QUESTIONS',
+        answers,
+      }) as { success: boolean; error?: string }
+      if (!response.success) {
+        alert(`Failed to submit answers: ${response.error}`)
+      }
+    } catch (error) {
+      console.error('[MatchFitCV:CS] Failed to submit answers:', error)
+      alert(`Failed to submit answers: ${String(error)}`)
+    }
+  }
+
+  modal.appendChild(form)
+  overlay.appendChild(modal)
+  document.body.appendChild(overlay)
+
+  startTitleFlash()
 }
 
 function initContentScript(): void {

@@ -11,10 +11,10 @@ interface ApiConfig {
 
 const requestMissingInformation = tool({
 	description:
-		"Request additional information from the user when critical fields are structurally absent from their profile and the CV cannot be completed without them. " +
-		"Only use this when a required field is empty/missing (e.g., no email, no phone, no experience entries, no education, a job title missing for a role). " +
-		"NEVER use this to ask for content you can synthesize yourself — compose professional summaries, rephrase bullets, and fill descriptions from existing profile facts. " +
-		"NEVER ask the user to write something you could write for them.",
+			"ONLY use when the CV genuinely cannot be generated. " +
+		"VALID reasons (exhaustive list): email is missing, phone is missing, there are zero experience entries, zero education entries. " +
+		"INVALID reasons — DO NOT use for: skills (infer from tech stack in experience/projects), summaries (write from profile data), bullet points (rephrase what exists), descriptions (synthesize from titles/context), categorization or formatting of existing data. " +
+		"If skills.categories is empty, collect all technologies from experience[].techStack and projects[].techStack, group them into reasonable categories, and use those. Do not ask the user.",
 	inputSchema: z.object({
 		questions: z
 			.array(
@@ -32,7 +32,7 @@ const requestMissingInformation = tool({
 				}),
 			)
 			.min(1)
-			.max(5),
+			.max(1),
 		reason: z
 			.string()
 			.describe("Brief explanation of why the CV cannot be generated"),
@@ -110,7 +110,7 @@ export function parseLLMResponse(content: string): {
 	);
 	const trimmed = content.trim();
 
-	const typstMatch = trimmed.match(/```typ\s*([\s\S]*?)```/);
+	const typstMatch = trimmed.match(/```typ.*\s*([\s\S]*?)```/);
 	if (typstMatch) {
 		console.log(
 			"[MatchFitCV:API] Found Typst code block, length:",
@@ -195,4 +195,4 @@ Return ONLY a JSON object (no markdown fence, no extra text):
 	}
 }
 
-const SYSTEM_PROMPT = `You are an expert CV writer. Your task is to generate a tailored CV for a specific job application using ONLY facts from the user's global profile. You may rephrase bullets to emphasize relevant skills, select the most appropriate experiences and projects, and omit irrelevant items. NEVER invent companies, dates, technologies, achievements, or education not present in the profile. Keep all names, dates, and institutions EXACTLY as provided.`;
+const SYSTEM_PROMPT = `You are an expert CV writer. Your task is to generate a tailored CV for a specific job application using ONLY facts from the user's global profile. You may rephrase bullets to emphasize relevant skills, select the most appropriate experiences and projects, and omit irrelevant items. NEVER invent companies, dates, technologies, achievements, or education not present in the profile. Keep all names, dates, and institutions EXACTLY as provided. If the skills section is empty, infer skills from the technologies listed in experience[].techStack and projects[].techStack — do not ask the user for them.`;
